@@ -1,5 +1,7 @@
 # entorno-pre
 
+[![CI](https://github.com/bbaixauli/entorno-pre/actions/workflows/ci.yml/badge.svg)](https://github.com/bbaixauli/entorno-pre/actions/workflows/ci.yml)
+
 Entorno de preproducción **compartido por varios proyectos**, levantado con Docker Compose:
 bases de datos, almacenamiento S3, proxy HTTPS, supervisión y logs, antivirus,
 identidad y herramientas de gestión.
@@ -129,6 +131,18 @@ Desde cualquier contenedor conectado a `infra-shared`:
 |---|---|
 | `infra-shared` | Compartida con los proyectos. Declárala como `external: true` en el compose del proyecto y accede a los servicios por nombre. |
 | `infra-backend` | Interna de la infraestructura (supervisión, herramientas). |
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada PR y push a `main`:
+
+| Job | Qué prueba |
+|---|---|
+| Validación | `docker compose config`, shellcheck, JSON y cada configuración con la herramienta oficial de su imagen (`caddy validate`, `promtool`, `amtool`, `loki -verify-config`, `alloy`) |
+| Arranque y pruebas de humo | Entorno completo con `up --wait`: vhosts HTTPS con la CA local y basic auth, targets de Prometheus, logs en Loki (Docker y OTLP), scrape de contenedores etiquetados, realm `infra` y **login SSO real en Grafana**, ACL de Redis, alta de proyecto con su aislamiento, backups y ClamAV con EICAR |
+| Proxy corporativo | mitmproxy como proxy con inspección TLS: sin su CA en `certs/corporate` los contenedores no salen; con ella sí (curl y Go), `NO_PROXY` respeta el tráfico interno, freshclam recibe el proxy y un build con `docker/corp-ca` funciona |
+
+Los scripts están en [`tests/ci/`](tests/ci/). `tests/ci/lint.sh` y `tests/ci/smoke.sh` también se pueden ejecutar en local con el entorno arrancado.
 
 ## Seguridad
 

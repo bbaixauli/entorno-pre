@@ -1,0 +1,16 @@
+# syntax=docker/dockerfile:1
+# Build detrás del proxy corporativo con inspección TLS (ver corp-proxy.sh):
+# las CAs se instalan antes de cualquier descarga con docker/corp-ca.
+FROM debian:trixie-slim
+
+COPY --from=corp-ca install-ca.sh /usr/local/bin/install-ca.sh
+COPY --from=corp-certs ca-bundle.pem /tmp/ca-bundle.pem
+RUN sh /usr/local/bin/install-ca.sh /tmp/ca-bundle.pem && rm /tmp/ca-bundle.pem
+
+# Instalar ca-certificates regenera el almacén: las CAs corporativas deben seguir
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# HTTPS a través del proxy (que intercepta TLS)
+RUN curl -fsS -o /dev/null https://grafana.com/api/dashboards/1860 && echo "build: HTTPS vía proxy corporativo OK"

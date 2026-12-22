@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Pruebas de humo sobre el entorno arrancado (salvo ClamAV, ver clamav.sh).
+# Requiere: entorno levantado con `docker compose up --wait`, curl, jq.
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+cd "$ROOT_DIR" || exit 1
+
+GRAFANA_AUTH="$(env_get GRAFANA_ADMIN_USER):$(env_get GRAFANA_ADMIN_PASSWORD)"
+D="$DOMAIN"
+
+# --------------------------------------------------------------------------------
+step "Estado de los contenedores"
+unhealthy() {
+  compose ps --format json | jq -rs 'flatten | .[] | select(.Service != "clamav")
+    | select(.State != "running" or (.Health != "" and .Health != "healthy")) | "\(.Service): \(.State) \(.Health)"'
+}
+out="$(unhealthy)"
+if [[ -z "$out" ]]; then ok "todos los servicios running/healthy"; PASSED=$((PASSED + 1))
+else printf '%s ✘ %s servicios con problemas:\n%s\n' "$C_ERR" "$C_OFF" "$out"; FAILED=$((FAILED + 1)); fi
+
+# --------------------------------------------------------------------------------
+step "Proxy HTTPS (Caddy + CA local)"
+check "http -> https (308)"                 expect_code 308 "http://${D}/"
+check "portal sin credenciales -> 401"      expect_code 401 "https://${D}/"
+check "portal (Homepage) con basic auth"    expect_code 200 "https://${D}/" -u "$BASIC_AUTH"
+check "basic auth incorrecta -> 401"        expect_code 401 "https://prometheus.${D}/-/healthy" -u admin:mal
+check "prometheus"                          expect_code 200 "https://prometheus.${D}/-/healthy" -u "$BASIC_AUTH"
+check "alertmanager"                        expect_code 200 "https://alertmanager.${D}/-/healthy" -u "$BASIC_AUTH"
+check "mailpit"                             expect_code 200 "https://mail.${D}/livez" -u "$BASIC_AUTH"
+check "alloy"                               expect_code 200 "https://alloy.${D}/-/ready" -u "$BASIC_AUTH"
+check "dozzle"                              expect_code 200 "https://logs.${D}/" -u "$BASIC_AUTH"
+check "redis commander"                     expect_code 200 "https://redis.${D}/" -u "$BASIC_AUTH"
+check "keycloak"                            expect_code 200 "https://auth.${D}/realms/master"
+check "grafana"                             expect_code 200 "https://grafana.${D}/api/health"
+check "s3 (rustfs)"                         expect_code 200 "https://s3.${D}/health"
+check "consola s3: navegador redirigido a la UI" expect_code 302 "https://s3-console.${D}/" -H 'Accept: text/html'
+check "consola s3: UI"                      expect_code 200 "https://s3-console.${D}/rustfs/console/index.html"
+check "portainer"                           expect_code 200 "https://portainer.${D}/api/system/status"
+check "pgadmin"                             expect_code 200 "https://pgadmin.${D}/misc/ping"
+check "uptime kuma"                         expect_code "200|30[0-9]" "https://status.${D}/"
+check "cabecera HSTS" bash -c "curl -sS -I --cacert '$CA' --resolve 'grafana.${D}:443:127.0.0.1' 'https://grafana.${D}/api/health' | grep -qi strict-transport-security"
+
+# --------------------------------------------------------------------------------
+step "Prometheus"
+prom_q() { https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "0"'; }
+targets_ok() {
+  local total down
+  total="$(prom_q 'count(up)')"; down="$(prom_q 'count(up == 0) or vector(0)')"
+  [[ "$total" -ge 11 && "$down" == "0" ]] || { echo "targets: $total, caídos: $down"; https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode 'query=up == 0' | jq -c '.data.result[].metric'; return 1; }
+}
+check "todos los targets up (>= 11)" retry 20 10 targets_ok
+check "reglas de alerta cargadas (6 grupos)" bash -c \
+  "test \"\$(curl -sS --cacert '$CA' --resolve 'prometheus.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://prometheus.${D}/api/v1/rules | jq '.data.groups | length')\" -ge 6"
+
+# Contenedor de "proyecto" con labels de scrape -> Alloy -> remote write
+docker run -d --rm --name ci-metrics --network infra-shared \
+  -l prometheus.io/scrape=true -l prometheus.io/port=9100 -l com.docker.compose.project=ci \
+  "$(image_of node-exporter)" >/dev/null
+scraped() { [[ "$(prom_q 'up{instance="ci-metrics"}')" == "1" ]]; }
+check "Alloy scrapea contenedores etiquetados (remote write)" retry 18 10 scraped
+docker rm -f ci-metrics >/dev/null 2>&1
+
+# --------------------------------------------------------------------------------
+step "Logs (Alloy -> Loki, consultados vía Grafana)"
+loki_q() {
+  https -u "$GRAFANA_AUTH" -G "https://grafana.${D}/api/datasources/proxy/uid/loki/loki/api/v1/query" \
+    --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "0"'
+}
+has_logs() { local n; n="$(loki_q "$1")"; [[ "${n%.*}" -gt 0 ]] || { echo "0 líneas para $1"; return 1; }; }
+check "logs de contenedores de infra" retry 12 10 has_logs 'sum(count_over_time({compose_project="infra"}[15m]))'
+check "logs de keycloak con label service" retry 6 10 has_logs 'sum(count_over_time({service="keycloak"}[15m]))'
+
+otlp_payload='{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"ci-otlp"}}]},"scopeLogs":[{"logRecords":[{"severityText":"INFO","body":{"stringValue":"hola desde OTLP"}}]}]}]}'
+check "envío OTLP a alloy:4318" compose exec -T grafana wget -q -O /dev/null \
+  --header 'Content-Type: application/json' --post-data "$otlp_payload" http://alloy:4318/v1/logs
+check "log OTLP visible en Loki" retry 12 10 has_logs 'sum(count_over_time({service_name="ci-otlp"}[15m]))'
+
+# --------------------------------------------------------------------------------
+step "Keycloak"
+check "issuer del realm infra" bash -c \
+  "curl -sS --cacert '$CA' --resolve 'auth.${D}:443:127.0.0.1' https://auth.${D}/realms/infra/.well-known/openid-configuration | jq -e '.issuer == \"https://auth.${D}/realms/infra\"'"
+
+kc_token="$(https -X POST "https://auth.${D}/realms/master/protocol/openid-connect/token" \
+  -d grant_type=password -d client_id=admin-cli \
+  --data-urlencode "username=$(env_get KEYCLOAK_ADMIN_USER)" \
+  --data-urlencode "password=$(env_get KEYCLOAK_ADMIN_PASSWORD)" | jq -r .access_token)"
+kc_get() { https -H "Authorization: Bearer ${kc_token}" "https://auth.${D}/admin/realms/$1"; }
+check "token de administración" test -n "$kc_token" -a "$kc_token" != null
+check "placeholders del realm resueltos (redirect de grafana)" bash -c \
+  "[ \"\$1\" = 'https://grafana.${D}/login/generic_oauth' ]" _ \
+  "$(kc_get 'infra/clients?clientId=grafana' | jq -r '.[0].redirectUris[0]')"
+check "usuario INFRA_ADMIN_USER importado" bash -c '[ "$1" = 1 ]' _ \
+  "$(kc_get "infra/users?username=$(env_get INFRA_ADMIN_USER)&exact=true" | jq length)"
+check "Grafana alcanza https://auth.${D} (alias + CA local)" compose exec -T grafana \
+  wget -q -O /dev/null "https://auth.${D}/realms/infra/.well-known/openid-configuration"
+
+# Login OIDC completo: Grafana -> Keycloak -> Grafana
+oidc_login() {
+  local jar page action user
+  jar="$(mktemp)"
+  page="$(https -L -c "$jar" -b "$jar" "https://grafana.${D}/login/generic_oauth")"
+  action="$(grep -o 'action="[^"]*login-actions/authenticate[^"]*"' <<<"$page" | head -1 | sed -e 's/^action="//' -e 's/"$//' -e 's/&amp;/\&/g')"
+  [[ -n "$action" ]] || { echo "no se encontró el formulario de login de Keycloak"; return 1; }
+  https -L -c "$jar" -b "$jar" -o /dev/null "$action" \
+    --data-urlencode "username=$(env_get INFRA_ADMIN_USER)" \
+    --data-urlencode "password=$(env_get INFRA_ADMIN_PASSWORD)" -d credentialId=
+  user="$(https -b "$jar" "https://grafana.${D}/api/user")"
+  rm -f "$jar"
+  jq -e --arg u "$(env_get INFRA_ADMIN_USER)" '.login == $u and .isGrafanaAdmin == true' <<<"$user" >/dev/null ||
+    { echo "respuesta /api/user: $user"; return 1; }
+}
+check "login SSO en Grafana con usuario del realm infra (Server Admin)" oidc_login
+
+# --------------------------------------------------------------------------------
+step "PostgreSQL y Redis"
+check "BBDD keycloak creada en el init" bash -c \
+  "[ \"\$(docker compose exec -T postgres psql -U '$(env_get POSTGRES_ADMIN_USER postgres)' -tAc \"select 1 from pg_database where datname='keycloak'\")\" = 1 ]"
+check "redis: usuario healthcheck solo PING" bash -c \
+  "docker compose exec -T redis redis-cli --no-auth-warning --user healthcheck --pass x ping | grep -q PONG"
+check "redis: usuario default deshabilitado" bash -c \
+  "! docker compose exec -T redis redis-cli set k v | grep -q OK"
+check "redis-exporter autenticado" bash -c "[ \"\$1\" = 1 ]" _ "$(prom_q 'redis_up')"
+check "postgres-exporter autenticado" bash -c "[ \"\$1\" = 1 ]" _ "$(prom_q 'pg_up')"
+
+# --------------------------------------------------------------------------------
+step "Alta de proyecto (new-project.sh)"
+check "new-project.sh demo" scripts/new-project.sh demo
+P="projects/demo.env"
+pv() { grep -E "^$1=" "$P" | cut -d= -f2-; }
+if [[ -f "$P" ]]; then
+  check "postgres: demo accede a su BBDD" compose exec -T -e PGPASSWORD="$(pv POSTGRES_PASSWORD)" postgres \
+    psql -h 127.0.0.1 -U demo -d demo -c 'create table ci(i int); drop table ci;'
+  check "postgres: demo NO accede a la BBDD keycloak" bash -c \
+    "! docker compose exec -T -e PGPASSWORD='$(pv POSTGRES_PASSWORD)' postgres psql -h 127.0.0.1 -U demo -d keycloak -c 'select 1' 2>&1"
+  check "redis: demo escribe en demo:*" bash -c \
+    "docker compose exec -T redis redis-cli --no-auth-warning --user demo --pass '$(pv REDIS_PASSWORD)' set demo:k v | grep -q OK"
+  check "redis: demo NO escribe fuera de su prefijo" bash -c \
+    "docker compose exec -T redis redis-cli --no-auth-warning --user demo --pass '$(pv REDIS_PASSWORD)' set otro:k v | grep -q NOPERM"
+  s3url="http://$(pv S3_ACCESS_KEY):$(pv S3_SECRET_KEY)@127.0.0.1:9000"
+  check "s3: demo sube un objeto a su bucket" compose exec -T -e RC_HOST_demo="$s3url" rustfs \
+    sh -c 'echo hola > /tmp/ci.txt && rc cp /tmp/ci.txt demo/demo/ci.txt'
+  check "s3: demo NO crea otros buckets" bash -c \
+    "! docker compose exec -T -e RC_HOST_demo='$s3url' rustfs rc mb demo/otro-bucket >/dev/null 2>&1"
+  check "keycloak: realm demo" expect_code 200 "https://auth.${D}/realms/demo/.well-known/openid-configuration"
+  before="$(grep -v '^#' "$P")"
+  check "new-project.sh es idempotente" scripts/new-project.sh demo
+  check "credenciales reutilizadas" bash -c '[ "$1" = "$(grep -v "^#" "$2")" ]' _ "$before" "$P"
+fi
+
+# --------------------------------------------------------------------------------
+step "Copia de seguridad"
+BK="$(mktemp -d)"
+check "backup.sh" scripts/backup.sh "$BK"
+for f in postgres.sql.gz redis.rdb redis-users.acl rustfs.tar.gz grafana.tar.gz SHA256SUMS; do
+  check "backup contiene $f" test -s "$BK/$f"
+done
+check "volcado de postgres incluye keycloak" bash -c "gunzip -c '$BK/postgres.sql.gz' | grep -q 'CREATE DATABASE keycloak'"
+check "ACL de redis incluye al usuario demo" grep -q '^user demo ' "$BK/redis-users.acl"
+check "checksums correctos" bash -c "cd '$BK' && sha256sum -c --quiet SHA256SUMS"
+
+summary

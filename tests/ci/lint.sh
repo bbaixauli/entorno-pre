@@ -3,7 +3,7 @@
 # herramienta oficial de su propia imagen (misma versión que en .env).
 # Requiere: make init, docker, jq, shellcheck.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-cd "$ROOT_DIR"
+cd "$ROOT_DIR" || exit 1
 
 step "Docker Compose"
 check "config con profile tools"  compose config --quiet
@@ -23,30 +23,30 @@ check "realm infra con placeholders de entorno" \
   grep -q '"secret": "${GRAFANA_OIDC_CLIENT_SECRET}"' config/keycloak/import/infra-realm.json
 
 step "Configuraciones (herramientas oficiales)"
-hash="$(docker run --rm "$(image_of caddy)" caddy hash-password --plaintext ci)"
-check "caddy validate" docker run --rm \
+hash="$(docker run --rm --quiet "$(image_of caddy)" caddy hash-password --plaintext ci)"
+check "caddy validate" docker run --rm --quiet \
   -v "$ROOT_DIR/config/caddy:/etc/caddy:ro" -v "$ROOT_DIR/certs/local:/certs/local:ro" \
   -e DOMAIN=pre.localhost -e LOCAL_CA_NAME="CI CA" \
   -e ADMIN_BASIC_AUTH_USER=admin -e ADMIN_BASIC_AUTH_HASH="$hash" \
   "$(image_of caddy)" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
-check "promtool check config (+ reglas)" docker run --rm \
+check "promtool check config (+ reglas)" docker run --rm --quiet \
   -v "$ROOT_DIR/config/prometheus:/etc/prometheus:ro" --entrypoint promtool \
   "$(image_of prometheus)" check config /etc/prometheus/prometheus.yml
 
-check "amtool check-config" docker run --rm \
+check "amtool check-config" docker run --rm --quiet \
   -v "$ROOT_DIR/config/alertmanager:/etc/alertmanager:ro" --entrypoint amtool \
   "$(image_of alertmanager)" check-config /etc/alertmanager/alertmanager.yml
 
-check "loki -verify-config" docker run --rm \
+check "loki -verify-config" docker run --rm --quiet \
   -v "$ROOT_DIR/config/loki/loki.yml:/etc/loki/loki.yml:ro" \
   "$(image_of loki)" -config.file=/etc/loki/loki.yml -config.expand-env=true -verify-config
 
-if docker run --rm "$(image_of alloy)" --help 2>&1 | grep -qE '^\s+validate'; then
-  check "alloy validate" docker run --rm -v "$ROOT_DIR/config/alloy:/etc/alloy:ro" \
+if docker run --rm --quiet "$(image_of alloy)" --help 2>&1 | grep -qE '^\s+validate'; then
+  check "alloy validate" docker run --rm --quiet -v "$ROOT_DIR/config/alloy:/etc/alloy:ro" \
     "$(image_of alloy)" validate /etc/alloy/config.alloy
 else
-  check "alloy fmt (sintaxis)" docker run --rm -v "$ROOT_DIR/config/alloy:/etc/alloy:ro" \
+  check "alloy fmt (sintaxis)" docker run --rm --quiet -v "$ROOT_DIR/config/alloy:/etc/alloy:ro" \
     "$(image_of alloy)" fmt /etc/alloy/config.alloy
 fi
 

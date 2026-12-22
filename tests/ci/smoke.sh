@@ -2,7 +2,7 @@
 # Pruebas de humo sobre el entorno arrancado (salvo ClamAV, ver clamav.sh).
 # Requiere: entorno levantado con `docker compose up --wait`, curl, jq.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-cd "$ROOT_DIR"
+cd "$ROOT_DIR" || exit 1
 
 GRAFANA_AUTH="$(env_get GRAFANA_ADMIN_USER):$(env_get GRAFANA_ADMIN_PASSWORD)"
 D="$DOMAIN"

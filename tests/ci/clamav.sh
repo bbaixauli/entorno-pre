@@ -3,7 +3,7 @@
 # Va aparte porque depende de database.clamav.net, que puede limitar las
 # descargas desde los runners de CI.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-cd "$ROOT_DIR"
+cd "$ROOT_DIR" || exit 1
 
 step "ClamAV"
 compose up -d clamav >/dev/null 2>&1

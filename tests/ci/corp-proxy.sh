@@ -8,7 +8,7 @@
 #   5. Un build con docker/corp-ca funciona detrás del proxy
 # ATENCIÓN: modifica .env (proxy) y certs/corporate; pensado para CI.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-cd "$ROOT_DIR"
+cd "$ROOT_DIR" || exit 1
 
 cp_() { docker compose --project-directory "$ROOT_DIR" -f docker-compose.yml -f tests/ci/corp-proxy.yml "$@"; }
 MITM_CA=/home/mitmproxy/.mitmproxy/mitmproxy-ca-cert.pem

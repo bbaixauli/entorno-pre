@@ -17,7 +17,7 @@ check() {
     ok "$desc"; PASSED=$((PASSED + 1))
   else
     printf '%s ✘ %s %s\n' "$C_ERR" "$C_OFF" "$desc"
-    printf '%s\n' "$out" | tail -n 20 | sed 's/^/      /'
+    printf '%s\n' "$out" | tail -n 60 | sed 's/^/      /'
     FAILED=$((FAILED + 1))
   fi
 }
@@ -41,8 +41,12 @@ image_of() {
   compose config --format json | jq -r --arg s "$1" '.services[$s].image'
 }
 
+# Variables usadas por los scripts que cargan este fichero
+# shellcheck disable=SC2034
 DOMAIN="$(env_get DOMAIN pre.localhost)"
+# shellcheck disable=SC2034
 CA="${ROOT_DIR}/certs/local/root.crt"
+# shellcheck disable=SC2034
 BASIC_AUTH="$(env_get ADMIN_BASIC_AUTH_USER):$(env_get ADMIN_BASIC_AUTH_PASSWORD)"
 
 # Todas las peticiones HTTPS van a Caddy en 127.0.0.1 y validan con la CA local

@@ -15,6 +15,7 @@ include:
   - compose/security.yml
   - compose/monitoring.yml
   - compose/observability.yml
+  - compose/tools.yml
 
 networks:
   # Red compartida con los proyectos (en sus compose: `external: true`).

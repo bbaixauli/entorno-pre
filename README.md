@@ -54,7 +54,7 @@ con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
 
 | URL | Servicio |
 |---|---|
-| `https://pre.localhost` | Portal de inicio |
+| `https://pre.localhost` | Portal de inicio: Homepage, con enlaces y estado de todos los servicios (basic auth) |
 | `https://s3.pre.localhost` | API S3 (RustFS) |
 | `https://s3-console.pre.localhost` | Consola de RustFS (`RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY`) |
 | `https://auth.pre.localhost` | Keycloak (`KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD`) |
@@ -63,6 +63,14 @@ con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
 | `https://mail.pre.localhost` | Mailpit: correos de alertas, Keycloak y proyectos (basic auth) |
 | `https://grafana.pre.localhost` | Grafana: login con Keycloak (realm `infra`, `INFRA_ADMIN_USER`) o local (`GRAFANA_ADMIN_USER`) |
 | `https://alloy.pre.localhost` | UI de depuración de Alloy (basic auth) |
+| `https://portainer.pre.localhost` | Portainer CE (`admin` / `PORTAINER_ADMIN_PASSWORD`) |
+| `https://logs.pre.localhost` | Dozzle: logs en tiempo real (basic auth) |
+| `https://pgadmin.pre.localhost` | pgAdmin (`PGADMIN_EMAIL` / `PGADMIN_PASSWORD`) |
+| `https://redis.pre.localhost` | Redis Commander (basic auth) |
+| `https://status.pre.localhost` | Uptime Kuma (el admin se crea en el primer acceso) |
+
+Las herramientas de gestión van en el profile `tools`, activo por defecto
+(`COMPOSE_PROFILES=tools`). Para no arrancarlas, deja `COMPOSE_PROFILES=` vacío en `.env`.
 
 Los proyectos pueden publicar sus propios vhosts en `config/caddy/projects/`
 (ver [su README](config/caddy/projects/README.md)) y aplicarlos con `make caddy-reload`.

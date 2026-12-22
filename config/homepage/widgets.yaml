@@ -1,0 +1,15 @@
+# https://gethomepage.dev/widgets/info/
+- resources:
+    label: Host
+    cpu: true
+    memory: true
+    disk: /
+- search:
+    provider: duckduckgo
+    target: _blank
+- datetime:
+    text_size: md
+    locale: es
+    format:
+      dateStyle: long
+      timeStyle: short

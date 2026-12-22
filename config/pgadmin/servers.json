@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Entorno PRE",
+      "Group": "Infraestructura",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "postgres",
+      "Username": "postgres",
+      "SSLMode": "disable",
+      "Comment": "PostgreSQL compartido. Usuario: POSTGRES_ADMIN_USER de .env"
+    }
+  }
+}

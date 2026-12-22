@@ -1,0 +1,23 @@
+# https://gethomepage.dev/configs/settings/
+title: Entorno PRE
+description: Infraestructura compartida de preproducción
+theme: dark
+color: slate
+headerStyle: boxed
+statusStyle: dot
+hideVersion: true
+disableUpdateCheck: true
+target: _blank
+layout:
+  Datos:
+    style: row
+    columns: 4
+  Identidad y seguridad:
+    style: row
+    columns: 2
+  Supervisión:
+    style: row
+    columns: 4
+  Gestión:
+    style: row
+    columns: 4

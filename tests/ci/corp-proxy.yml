@@ -1,0 +1,23 @@
+# Override solo para CI: mitmproxy simula un proxy corporativo con inspección
+# TLS (genera certificados al vuelo firmados por su propia CA).
+services:
+  mitmproxy:
+    image: mitmproxy/mitmproxy:${MITMPROXY_VERSION:-12.3.2}
+    command:
+      - mitmdump
+      - --listen-port=8080
+      - --set
+      - block_global=false
+      - --set
+      - confdir=/home/mitmproxy/.mitmproxy
+    ports:
+      # Para los builds (docker build --network host)
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - mitmproxy_conf:/home/mitmproxy/.mitmproxy
+    networks:
+      - shared
+      - backend
+
+volumes:
+  mitmproxy_conf:

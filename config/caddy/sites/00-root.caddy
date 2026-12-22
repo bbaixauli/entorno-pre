@@ -1,0 +1,5 @@
+# Raíz del dominio. Se sustituye por el portal Homepage cuando está disponible.
+{$DOMAIN} {
+	import common
+	respond "Entorno PRE ({$DOMAIN}) operativo" 200
+}

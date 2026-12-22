@@ -42,6 +42,42 @@ make ps          # estado
 └── docs/
 ```
 
+## Acceso HTTPS
+
+Todas las UIs se publican en `https://<servicio>.${DOMAIN}` (por defecto
+`pre.localhost`, que el navegador resuelve a 127.0.0.1) a través de **Caddy**,
+con certificados firmados por la CA local del entorno. Para evitar avisos en el
+navegador, confía en ella una vez: `make trust-ca` muestra cómo.
+
+Las UIs sin login propio (Prometheus, Alertmanager, Dozzle...) están protegidas
+con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
+
+| URL | Servicio |
+|---|---|
+| `https://pre.localhost` | Portal de inicio |
+| `https://s3.pre.localhost` | API S3 (RustFS) |
+| `https://s3-console.pre.localhost` | Consola de RustFS (`RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY`) |
+| `https://auth.pre.localhost` | Keycloak (`KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD`) |
+
+Los proyectos pueden publicar sus propios vhosts en `config/caddy/projects/`
+(ver [su README](config/caddy/projects/README.md)) y aplicarlos con `make caddy-reload`.
+
+## Servicios para los proyectos
+
+Desde cualquier contenedor conectado a `infra-shared`:
+
+| Servicio | Dirección | Notas |
+|---|---|---|
+| PostgreSQL 18 | `postgres:5432` | Una BBDD y un usuario por proyecto. Admin: `POSTGRES_ADMIN_USER`. Desde el host: `127.0.0.1:${POSTGRES_HOST_PORT}`. |
+| Redis 8 | `redis:6379` | Usuarios ACL por proyecto restringidos a `<proyecto>:*`. El usuario `default` está deshabilitado. Desde el host: `127.0.0.1:${REDIS_HOST_PORT}`. |
+| Keycloak | `https://auth.${DOMAIN}` | Un realm por proyecto. El issuer es siempre la URL pública (también resuelve dentro de los contenedores, vía Caddy). Las llamadas backchannel pueden ir a `http://keycloak:8080`. |
+| RustFS (S3) | `http://rustfs:9000` | Path-style desde contenedores (`force_path_style`). Desde el host: `https://s3.${DOMAIN}` (también virtual-hosted: `https://<bucket>.s3.${DOMAIN}`). |
+| ClamAV | `clamav:3310` | Protocolo clamd (`INSTREAM`). Límite por fichero `CLAMAV_MAX_SIZE`. La primera descarga de firmas tarda unos minutos. Desde el host: `127.0.0.1:${CLAMAV_HOST_PORT}`. |
+
+> No conectes a `infra-shared` servicios de tus proyectos con el mismo nombre
+> que los de la infraestructura (`postgres`, `redis`...): el DNS de Docker los
+> mezclaría.
+
 ## Redes
 
 | Red | Uso |

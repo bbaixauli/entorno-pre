@@ -7,14 +7,25 @@
 # =============================================================================
 name: ${COMPOSE_PROJECT_NAME:-infra}
 
-include: []
+include:
+  - compose/proxy.yml
+  - compose/data.yml
+  - compose/storage.yml
+  - compose/identity.yml
+  - compose/security.yml
 
 networks:
   # Red compartida con los proyectos (en sus compose: `external: true`).
   shared:
     name: infra-shared
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${INFRA_SHARED_SUBNET:-172.30.250.0/24}
   # Red interna de la infraestructura (supervisión, herramientas...).
   backend:
     name: infra-backend
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${INFRA_BACKEND_SUBNET:-172.30.251.0/24}

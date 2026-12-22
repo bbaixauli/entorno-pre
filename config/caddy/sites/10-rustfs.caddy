@@ -1,0 +1,53 @@
+# RustFS (S3). Sin `import common`: el proxy no debe comprimir ni transformar
+# cuerpos ni ETag (rompería firmas SigV4 y multipart). Ajustes según
+# https://github.com/rustfs/rustfs/blob/main/docs/operations/reverse-proxy.md
+(rustfs_upstream) {
+	transport http {
+		versions 1.1
+		# Por debajo de RUSTFS_HTTP1_HEADER_READ_TIMEOUT (75 s)
+		keepalive 30s
+		keepalive_idle_conns_per_host 0
+		compression off
+		dial_timeout 30s
+		read_timeout 300s
+		write_timeout 300s
+	}
+	header_up Accept-Encoding identity
+	flush_interval -1
+}
+
+(rustfs_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+# API S3 (path-style)
+s3.{$DOMAIN} {
+	import rustfs_headers
+	reverse_proxy rustfs:9000 {
+		import rustfs_upstream
+	}
+}
+
+# API S3 (virtual-hosted style: https://<bucket>.s3.DOMAIN)
+*.s3.{$DOMAIN} {
+	import rustfs_headers
+	reverse_proxy rustfs:9000 {
+		import rustfs_upstream
+	}
+}
+
+# Consola web: se publica el origen completo, la consola hace las peticiones
+# S3 contra su propio origen.
+s3-console.{$DOMAIN} {
+	import rustfs_headers
+	reverse_proxy rustfs:9001 {
+		import rustfs_upstream
+	}
+}

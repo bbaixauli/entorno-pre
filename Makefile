@@ -48,6 +48,15 @@ config: init ## Muestra la configuración final de Compose
 validate: init ## Valida la sintaxis de Compose
 	@$(COMPOSE) config --quiet && echo "docker compose config: OK"
 
+# --- Proyectos y copias de seguridad ----------------------------------------------
+.PHONY: new-project backup
+new-project: ## Alta de un proyecto (BBDD, Redis, S3, realm): make new-project NAME=miapp
+	@test -n "$(NAME)" || { echo "Uso: make new-project NAME=<proyecto>"; exit 1; }
+	@scripts/new-project.sh $(NAME)
+
+backup: ## Copia de seguridad en backups/<fecha>/
+	@scripts/backup.sh
+
 # --- Proxy HTTPS -----------------------------------------------------------------
 # El hash de la basic auth solo existe en el proceso principal de Caddy: se
 # recalcula para validar/recargar el Caddyfile.

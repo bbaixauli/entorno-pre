@@ -25,6 +25,16 @@ make ps          # estado
 
 `make help` lista todas las tareas.
 
+## Alta de un proyecto
+
+```bash
+make new-project NAME=miapp   # BBDD + usuario Redis + bucket S3 + realm Keycloak
+cat projects/miapp.env        # credenciales listas para el env_file del proyecto
+```
+
+Guía completa (red compartida, HTTPS, logs, métricas, OTLP, baja y backups):
+[docs/proyectos.md](docs/proyectos.md). Copias de seguridad: `make backup`.
+
 ## Estructura
 
 ```

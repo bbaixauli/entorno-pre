@@ -42,6 +42,23 @@ make ps          # estado
 └── docs/
 ```
 
+## Acceso HTTPS
+
+Todas las UIs se publican en `https://<servicio>.${DOMAIN}` (por defecto
+`pre.localhost`, que el navegador resuelve a 127.0.0.1) a través de **Caddy**,
+con certificados firmados por la CA local del entorno. Para evitar avisos en el
+navegador, confía en ella una vez: `make trust-ca` muestra cómo.
+
+Las UIs sin login propio (Prometheus, Alertmanager, Dozzle...) están protegidas
+con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
+
+| URL | Servicio |
+|---|---|
+| `https://pre.localhost` | Portal de inicio |
+
+Los proyectos pueden publicar sus propios vhosts en `config/caddy/projects/`
+(ver [su README](config/caddy/projects/README.md)) y aplicarlos con `make caddy-reload`.
+
 ## Redes
 
 | Red | Uso |

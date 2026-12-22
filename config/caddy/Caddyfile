@@ -1,0 +1,75 @@
+# =============================================================================
+# Caddy - proxy HTTPS del entorno PRE
+# -----------------------------------------------------------------------------
+# - Certificados emitidos por la CA local (certs/local/root.crt), generada por
+#   `make certs`. Confía en ella en tu equipo con `make trust-ca`.
+# - Cada servicio tiene su vhost en sites/*.caddy; los proyectos pueden añadir
+#   los suyos en projects/*.caddy (ver projects/README.md).
+# - Variables: {$DOMAIN}, {$ADMIN_BASIC_AUTH_USER}, {$ADMIN_BASIC_AUTH_HASH}
+#   (el hash bcrypt se calcula al arrancar a partir de ADMIN_BASIC_AUTH_PASSWORD).
+# =============================================================================
+{
+	# API de administración solo dentro del contenedor
+	admin localhost:2019
+
+	# Todos los sitios usan la CA interna, nunca ACME/Let's Encrypt
+	local_certs
+	skip_install_trust
+
+	pki {
+		ca local {
+			name "{$LOCAL_CA_NAME}"
+			root {
+				format pem_file
+				cert /certs/local/root.crt
+				key /certs/local/root.key
+			}
+		}
+	}
+
+	metrics {
+		per_host
+	}
+
+	log {
+		output stdout
+		format json
+		level INFO
+	}
+}
+
+# --- Snippets ----------------------------------------------------------------
+
+# Cabeceras y opciones comunes para todos los vhosts
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Autenticación básica para las UIs que no tienen login propio
+(admin_auth) {
+	basic_auth {
+		{$ADMIN_BASIC_AUTH_USER} {$ADMIN_BASIC_AUTH_HASH}
+	}
+}
+
+# --- Endpoints internos (no publicados en el host) ---------------------------
+
+# Métricas de Caddy para Prometheus y healthcheck
+http://:2020 {
+	metrics /metrics
+	respond /health "OK" 200
+}
+
+# --- Vhosts --------------------------------------------------------------------
+import sites/*.caddy
+import projects/*.caddy

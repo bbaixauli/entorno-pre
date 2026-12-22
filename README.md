@@ -72,6 +72,7 @@ Desde cualquier contenedor conectado a `infra-shared`:
 | Redis 8 | `redis:6379` | Usuarios ACL por proyecto restringidos a `<proyecto>:*`. El usuario `default` está deshabilitado. Desde el host: `127.0.0.1:${REDIS_HOST_PORT}`. |
 | Keycloak | `https://auth.${DOMAIN}` | Un realm por proyecto. El issuer es siempre la URL pública (también resuelve dentro de los contenedores, vía Caddy). Las llamadas backchannel pueden ir a `http://keycloak:8080`. |
 | RustFS (S3) | `http://rustfs:9000` | Path-style desde contenedores (`force_path_style`). Desde el host: `https://s3.${DOMAIN}` (también virtual-hosted: `https://<bucket>.s3.${DOMAIN}`). |
+| ClamAV | `clamav:3310` | Protocolo clamd (`INSTREAM`). Límite por fichero `CLAMAV_MAX_SIZE`. La primera descarga de firmas tarda unos minutos. Desde el host: `127.0.0.1:${CLAMAV_HOST_PORT}`. |
 
 > No conectes a `infra-shared` servicios de tus proyectos con el mismo nombre
 > que los de la infraestructura (`postgres`, `redis`...): el DNS de Docker los

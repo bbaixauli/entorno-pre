@@ -10,6 +10,7 @@ name: ${COMPOSE_PROJECT_NAME:-infra}
 include:
   - compose/proxy.yml
   - compose/data.yml
+  - compose/storage.yml
 
 networks:
   # Red compartida con los proyectos (en sus compose: `external: true`).

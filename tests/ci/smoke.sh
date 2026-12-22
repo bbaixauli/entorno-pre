@@ -32,7 +32,8 @@ check "redis commander"                     expect_code 200 "https://redis.${D}/
 check "keycloak"                            expect_code 200 "https://auth.${D}/realms/master"
 check "grafana"                             expect_code 200 "https://grafana.${D}/api/health"
 check "s3 (rustfs)"                         expect_code 200 "https://s3.${D}/health"
-check "consola s3"                          expect_code "200|30[0-9]" "https://s3-console.${D}/"
+check "consola s3: navegador redirigido a la UI" expect_code 302 "https://s3-console.${D}/" -H 'Accept: text/html'
+check "consola s3: UI"                      expect_code 200 "https://s3-console.${D}/rustfs/console/index.html"
 check "portainer"                           expect_code 200 "https://portainer.${D}/api/system/status"
 check "pgadmin"                             expect_code 200 "https://pgadmin.${D}/misc/ping"
 check "uptime kuma"                         expect_code "200|30[0-9]" "https://status.${D}/"

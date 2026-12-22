@@ -13,4 +13,4 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # HTTPS a través del proxy (que intercepta TLS)
-RUN curl -fsS -o /dev/null https://grafana.com/api/health && echo "build: HTTPS vía proxy corporativo OK"
+RUN curl -fsS -o /dev/null https://grafana.com/api/dashboards/1860 && echo "build: HTTPS vía proxy corporativo OK"

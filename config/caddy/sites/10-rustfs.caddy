@@ -47,6 +47,14 @@ s3.{$DOMAIN} {
 # S3 contra su propio origen.
 s3-console.{$DOMAIN} {
 	import rustfs_headers
+	# En "/" el puerto de consola responde como API S3 (ListBuckets): los
+	# navegadores sin firma S3 se redirigen a la UI
+	@browser {
+		path /
+		not header Authorization *
+		header Accept *text/html*
+	}
+	redir @browser /rustfs/console/ 302
 	reverse_proxy rustfs:9001 {
 		import rustfs_upstream
 	}

@@ -55,7 +55,7 @@ services:
           - status.${DOMAIN:?}
       backend: {}
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020/health"]
+      test: ["CMD", "wget", "-q", "-Y", "off", "-O", "/dev/null", "http://127.0.0.1:2020/health"]
       interval: 15s
       timeout: 5s
       retries: 3

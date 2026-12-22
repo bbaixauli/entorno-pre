@@ -67,12 +67,12 @@ fi
 if $do_redis; then
   need redis
   info "Redis: usuario ACL ${name} (claves ${name}:*)"
-  compose exec -T -e REDISCLI_AUTH="$(env_get REDIS_ADMIN_PASSWORD)" redis \
-    redis-cli --no-auth-warning --user admin \
-    ACL SETUSER "$name" reset on ">${redis_pass}" "~${name}:*" "&${name}:*" \
-    +@all -@admin -@dangerous >/dev/null
-  compose exec -T -e REDISCLI_AUTH="$(env_get REDIS_ADMIN_PASSWORD)" redis \
-    redis-cli --no-auth-warning --user admin ACL SAVE >/dev/null
+  # redis-cli devuelve 0 aunque la respuesta sea un error: se comprueba "OK"
+  rcli() { compose exec -T -e REDISCLI_AUTH="$(env_get REDIS_ADMIN_PASSWORD)" redis redis-cli --no-auth-warning --user admin "$@"; }
+  res="$(rcli ACL SETUSER "$name" reset on ">${redis_pass}" "~${name}:*" "&${name}:*" +@all -@admin -@dangerous)"
+  [[ "$res" == OK ]] || die "ACL SETUSER falló: $res"
+  res="$(rcli ACL SAVE)"
+  [[ "$res" == OK ]] || die "ACL SAVE falló (¿permisos de /data/acl?): $res"
   ok "Redis listo"
 fi
 
@@ -88,22 +88,31 @@ if $do_s3; then
     grep -qiE "exist|owned" <<<"$out_mb" || die "No se pudo crear el bucket: ${out_mb}"
   fi
   policy="project-${name}"
+  # RustFS no admite comodines parciales en las acciones (p. ej. s3:*Object*)
   compose exec -T rustfs sh -c "cat > /tmp/${policy}.json" <<JSON
 {
   "Version": "2012-10-17",
   "Statement": [
-    { "Effect": "Allow", "Action": ["s3:GetBucketLocation", "s3:ListBucket", "s3:ListBucketMultipartUploads"],
+    { "Effect": "Allow",
+      "Action": ["s3:GetBucketLocation", "s3:ListBucket", "s3:ListBucketMultipartUploads", "s3:ListBucketVersions"],
       "Resource": ["arn:aws:s3:::${name}"] },
-    { "Effect": "Allow", "Action": ["s3:*Object*", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+    { "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:GetObjectVersion", "s3:DeleteObjectVersion",
+                 "s3:GetObjectTagging", "s3:PutObjectTagging", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
       "Resource": ["arn:aws:s3:::${name}/*"] }
   ]
 }
 JSON
-  rc admin policy create infra/ "$policy" "/tmp/${policy}.json" >/dev/null 2>&1 ||
-    warn "La política ${policy} ya existía"
-  rc admin user add infra/ "$s3_key" "$s3_secret" >/dev/null 2>&1 ||
-    warn "El usuario S3 ${s3_key} ya existía (se mantiene su secreto)"
-  rc admin policy attach infra/ "$policy" --user "$s3_key" >/dev/null 2>&1 || true
+  # rc_ok <patrón de error tolerado> <args...>: falla salvo error esperado
+  rc_ok() {
+    local tolerated="$1" out_rc; shift
+    out_rc="$(rc "$@" 2>&1)" && return 0
+    grep -qiE "$tolerated" <<<"$out_rc" && return 0
+    die "rc $*: ${out_rc}"
+  }
+  rc_ok "exist" admin policy create infra/ "$policy" "/tmp/${policy}.json"
+  rc_ok "exist" admin user add infra/ "$s3_key" "$s3_secret"
+  rc_ok "already" admin policy attach infra/ "$policy" --user "$s3_key"
   compose exec -T rustfs rm -f "/tmp/${policy}.json"
   ok "RustFS listo"
 fi

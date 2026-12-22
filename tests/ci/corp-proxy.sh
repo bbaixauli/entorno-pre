@@ -12,7 +12,7 @@ cd "$ROOT_DIR" || exit 1
 
 cp_() { docker compose --project-directory "$ROOT_DIR" -f docker-compose.yml -f tests/ci/corp-proxy.yml "$@"; }
 MITM_CA=/home/mitmproxy/.mitmproxy/mitmproxy-ca-cert.pem
-URL=https://grafana.com/api/health
+URL=https://grafana.com/api/dashboards/1860
 
 step "Preparación"
 sed -i -e 's|^HTTP_PROXY=.*|HTTP_PROXY=http://mitmproxy:8080|' \
@@ -33,7 +33,9 @@ check "make certs incluye la CA corporativa" bash -c "scripts/certs.sh | grep -q
 cp_ up -d --no-deps --force-recreate rustfs >/dev/null 2>&1
 check "curl (rustfs, Alpine) sale por el proxy" retry 3 5 \
   compose exec -T rustfs curl -fsS -o /dev/null "$URL"
-cp_ up -d --wait --wait-timeout 300 grafana >/dev/null 2>&1
+# Los healthchecks (wget a 127.0.0.1) no deben pasar por el proxy
+check "servicios healthy con proxy (caddy, prometheus, alertmanager, grafana)" \
+  cp_ up -d --wait --wait-timeout 300 caddy prometheus alertmanager grafana
 check "Go (grafana cli) sale por el proxy" retry 3 5 \
   compose exec -T grafana grafana cli plugins list-remote
 check "el proxy vio el tráfico a grafana.com" bash -c \
@@ -42,7 +44,7 @@ check "el proxy vio el tráfico a grafana.com" bash -c \
 step "3. NO_PROXY"
 GRAFANA_AUTH="$(env_get GRAFANA_ADMIN_USER):$(env_get GRAFANA_ADMIN_PASSWORD)"
 check "Grafana consulta Prometheus" bash -c \
-  "docker compose exec -T grafana wget -q -O - 'http://$GRAFANA_AUTH@127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query?query=up' | grep -q success"
+  "docker compose exec -T grafana wget -q -Y off -O - 'http://$GRAFANA_AUTH@127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query?query=up' | grep -q success"
 check "el tráfico interno no pasó por el proxy" bash -c \
   "! docker compose -f docker-compose.yml -f tests/ci/corp-proxy.yml logs mitmproxy | grep -qE 'prometheus:9090|loki:3100'"
 

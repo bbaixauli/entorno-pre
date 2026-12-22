@@ -83,6 +83,9 @@ services:
           grep -vE '^user (default|admin|monitor|healthcheck) ' "$$ACL" || true
         } > "$$ACL.new"
         mv "$$ACL.new" "$$ACL"
+        # Redis 8 solo corrige permisos de sus ficheros conocidos: ACL SAVE
+        # necesita escribir en /data/acl como usuario redis
+        chown -R redis:redis /data/acl
         unset REDIS_ADMIN_PASSWORD REDIS_EXPORTER_PASSWORD
         exec docker-entrypoint.sh redis-server /usr/local/etc/redis/redis.conf \
           --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy "$$REDIS_MAXMEMORY_POLICY"

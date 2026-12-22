@@ -19,7 +19,7 @@
     - RustFS (S3):
         icon: mdi-bucket
         description: Consola S3 · API http://rustfs:9000
-        href: https://s3-console.{{HOMEPAGE_VAR_DOMAIN}}
+        href: https://s3-console.{{HOMEPAGE_VAR_DOMAIN}}/rustfs/console/
         siteMonitor: http://rustfs:9000/health
         server: local
         container: "{{HOMEPAGE_VAR_PROJECT}}-rustfs-1"

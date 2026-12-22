@@ -128,6 +128,24 @@ Además se definen las variables que usan los distintos runtimes:
 `NO_PROXY` incluye siempre los nombres de los servicios internos, `localhost`,
 `*.localhost`, `*.${DOMAIN}` y lo que añadas en `EXTRA_NO_PROXY`.
 
+## 4. Colisiones de subredes
+
+Docker asigna por defecto subredes `172.17.0.0/16`–`172.31.0.0/16` y
+`192.168.0.0/16`, que a menudo coinciden con rangos corporativos (VPN, sedes) y
+dejan servicios internos inalcanzables desde el host o los contenedores.
+
+- Las redes del entorno tienen subred fija configurable en `.env`
+  (`INFRA_SHARED_SUBNET`, `INFRA_BACKEND_SUBNET`, `CADDY_SHARED_IP`).
+- Para el resto de redes (bridge por defecto, redes de los proyectos) define en
+  `/etc/docker/daemon.json` un rango libre en tu organización:
+
+```json
+{
+  "bip": "10.200.0.1/24",
+  "default-address-pools": [{ "base": "10.201.0.0/16", "size": 24 }]
+}
+```
+
 ### Diagnóstico
 
 ```bash

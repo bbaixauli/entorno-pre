@@ -47,3 +47,18 @@ config: init ## Muestra la configuración final de Compose
 
 validate: init ## Valida la sintaxis de Compose
 	@$(COMPOSE) config --quiet && echo "docker compose config: OK"
+
+# --- Proxy HTTPS -----------------------------------------------------------------
+# El hash de la basic auth solo existe en el proceso principal de Caddy: se
+# recalcula para validar/recargar el Caddyfile.
+CADDY_EXEC = $(COMPOSE) exec caddy sh -c 'ADMIN_BASIC_AUTH_HASH="$$(caddy hash-password --plaintext "$$ADMIN_BASIC_AUTH_PASSWORD")" caddy $(1) --config /etc/caddy/Caddyfile --adapter caddyfile'
+
+.PHONY: trust-ca caddy-validate caddy-reload
+trust-ca: certs ## Instrucciones para confiar en la CA local (navegador/sistema)
+	@scripts/trust-ca.sh
+
+caddy-validate: ## Valida el Caddyfile dentro del contenedor
+	$(call CADDY_EXEC,validate)
+
+caddy-reload: caddy-validate ## Recarga la configuración de Caddy sin cortes
+	$(call CADDY_EXEC,reload)

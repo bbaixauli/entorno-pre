@@ -12,6 +12,7 @@ include:
   - compose/data.yml
   - compose/storage.yml
   - compose/identity.yml
+  - compose/security.yml
 
 networks:
   # Red compartida con los proyectos (en sus compose: `external: true`).

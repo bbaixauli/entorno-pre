@@ -1,0 +1,48 @@
+# =============================================================================
+# Antivirus: ClamAV
+#   clamd por TCP en clamav:3310 (protocolo clamd: INSTREAM, PING, VERSION...)
+#   freshclam actualiza las firmas a través del proxy corporativo si lo hay.
+# =============================================================================
+services:
+  clamav:
+    image: clamav/clamav:${CLAMAV_VERSION:?}
+    extends:
+      file: common.yml
+      service: corp
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/usr/local/bin/entrypoint-wrapper.sh"]
+    environment:
+      TZ: ${TZ:-UTC}
+      # Actualizaciones de firmas al día
+      FRESHCLAM_CHECKS: ${CLAMAV_FRESHCLAM_CHECKS:-12}
+      CLAMAV_PRIVATE_MIRROR: ${CLAMAV_PRIVATE_MIRROR:-}
+      # Límites de escaneo (clamd.conf)
+      CLAMD_CONF_StreamMaxLength: ${CLAMAV_MAX_SIZE:-100M}
+      CLAMD_CONF_MaxFileSize: ${CLAMAV_MAX_SIZE:-100M}
+      CLAMD_CONF_MaxScanSize: ${CLAMAV_MAX_SCAN_SIZE:-400M}
+      CLAMD_CONF_MaxThreads: ${CLAMAV_MAX_THREADS:-10}
+      # Margen para la descarga inicial de firmas tras un proxy lento
+      CLAMD_STARTUP_TIMEOUT: "1800"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${CLAMAV_HOST_PORT:-3310}:3310"
+    volumes:
+      - clamav_db:/var/lib/clamav
+      - ../config/clamav/entrypoint.sh:/usr/local/bin/entrypoint-wrapper.sh:ro
+    networks:
+      - shared
+      - backend
+    healthcheck:
+      # El de la imagen (clamdcheck.sh), con margen para la primera descarga
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 10m
+    deploy:
+      resources:
+        limits:
+          # Durante la recarga de firmas clamd tiene dos bases cargadas (~2x RAM)
+          memory: ${CLAMAV_MEMORY_LIMIT:-3G}
+
+volumes:
+  clamav_db:

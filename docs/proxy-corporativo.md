@@ -125,6 +125,15 @@ Además se definen las variables que usan los distintos runtimes:
 | Node.js | `NODE_EXTRA_CA_CERTS` |
 | Java (Keycloak) | `KC_TRUSTSTORE_PATHS` |
 
+Casos particulares:
+
+- **ClamAV (freshclam)** no usa `HTTPS_PROXY`: [`config/clamav/entrypoint.sh`](../config/clamav/entrypoint.sh)
+  lo traduce a `HTTPProxyServer`/`HTTPProxyPort`/`HTTPProxyUsername`/`HTTPProxyPassword`
+  (decodificando `%XX`). El entrypoint oficial aplica estos valores con `sed`, así que
+  evita `/`, `&` y `\` en la contraseña del proxy. Si no hay salida a Internet,
+  usa un mirror interno con `CLAMAV_PRIVATE_MIRROR`.
+- **Keycloak** (Java) usa `KC_TRUSTSTORE_PATHS` en lugar del almacén del sistema.
+
 `NO_PROXY` incluye siempre los nombres de los servicios internos, `localhost`,
 `*.localhost`, `*.${DOMAIN}` y lo que añadas en `EXTRA_NO_PROXY`.
 

@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# -----------------------------------------------------------------------------
+# Ejemplo de Dockerfile que funciona detrás de un proxy corporativo con CAs no
+# estándar. Las CAs se instalan ANTES de cualquier descarga (apt, pip, npm...).
+#
+# En el docker-compose.yml del servicio:
+#
+#   build:
+#     context: .
+#     additional_contexts:
+#       corp-ca: /ruta/a/entorno-pre/docker/corp-ca
+#       corp-certs: /ruta/a/entorno-pre/certs/generated
+#     args:
+#       HTTP_PROXY: ${HTTP_PROXY:-}
+#       HTTPS_PROXY: ${HTTPS_PROXY:-}
+#       NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1}
+#
+# O con docker build:
+#
+#   docker build \
+#     --build-context corp-ca=docker/corp-ca \
+#     --build-context corp-certs=certs/generated \
+#     --build-arg HTTP_PROXY --build-arg HTTPS_PROXY --build-arg NO_PROXY .
+#
+# HTTP_PROXY/HTTPS_PROXY/NO_PROXY (y sus variantes en minúscula) son build args
+# predefinidos de Docker: no hace falta declararlos con ARG y no quedan
+# guardados en el historial de la imagen.
+# -----------------------------------------------------------------------------
+FROM debian:trixie-slim
+
+COPY --from=corp-ca install-ca.sh /usr/local/bin/install-ca.sh
+COPY --from=corp-certs ca-bundle.pem /tmp/ca-bundle.pem
+RUN sh /usr/local/bin/install-ca.sh /tmp/ca-bundle.pem && rm /tmp/ca-bundle.pem
+
+# A partir de aquí las descargas confían en las CAs corporativas.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Runtimes que no usan el almacén del sistema:
+ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    PIP_CERT=/etc/ssl/certs/ca-certificates.crt

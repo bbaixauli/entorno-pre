@@ -1,0 +1,49 @@
+# =============================================================================
+# Entorno PRE compartido - tareas habituales.   `make help` para ver la lista.
+# =============================================================================
+SHELL := /usr/bin/env bash
+.DEFAULT_GOAL := help
+
+COMPOSE := docker compose
+# Servicio(s) opcional(es): make logs S=postgres
+S ?=
+
+.PHONY: help
+help: ## Muestra esta ayuda
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# --- Preparación --------------------------------------------------------------
+.PHONY: init env certs
+init: env certs ## Prepara .env y certificados (idempotente)
+
+env: ## Crea .env o añade las variables nuevas de .env.example
+	@scripts/init-env.sh
+
+certs: ## Genera la CA local y el bundle de CAs (sistema + corporativas + local)
+	@scripts/certs.sh
+
+# --- Ciclo de vida -------------------------------------------------------------
+.PHONY: up down restart ps logs pull config validate
+up: init ## Arranca el entorno (o los servicios de S)
+	$(COMPOSE) up -d --remove-orphans $(S)
+
+down: ## Para el entorno (los datos se conservan)
+	$(COMPOSE) down $(S)
+
+restart: init ## Reinicia el entorno (o los servicios de S)
+	$(COMPOSE) restart $(S)
+
+ps: ## Estado de los servicios
+	$(COMPOSE) ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+
+logs: ## Logs en vivo (todos o S)
+	$(COMPOSE) logs -f --tail=100 $(S)
+
+pull: ## Descarga las imágenes fijadas en .env
+	$(COMPOSE) pull $(S)
+
+config: init ## Muestra la configuración final de Compose
+	$(COMPOSE) config
+
+validate: init ## Valida la sintaxis de Compose
+	@$(COMPOSE) config --quiet && echo "docker compose config: OK"

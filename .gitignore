@@ -1,0 +1,21 @@
+# Configuración local y secretos
+.env
+*.local.env
+
+# Certificados: CA local (incluye clave privada), bundles generados y CAs corporativas
+certs/local/
+certs/generated/
+certs/corporate/*
+!certs/corporate/.gitkeep
+!certs/corporate/README.md
+
+# Credenciales generadas por proyecto
+projects/*
+!projects/.gitkeep
+
+# Copias de seguridad
+backups/
+
+# Ficheros de trabajo de algunas herramientas
+*.log
+.DS_Store

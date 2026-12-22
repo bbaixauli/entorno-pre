@@ -10,6 +10,17 @@ Está preparado para hosts en **redes corporativas con proxy** y con **CAs no es
 (inspección TLS, CAs internas o autofirmadas), tanto en los builds como en la ejecución.
 Ver [docs/proxy-corporativo.md](docs/proxy-corporativo.md).
 
+## Documentación
+
+| | |
+|---|---|
+| [Índice de la documentación](docs/README.md) | Punto de partida |
+| [Arquitectura](docs/arquitectura.md) | Componentes, redes, flujos, certificados, persistencia, seguridad y cómo añadir un servicio |
+| [Guías por servicio](docs/README.md#servicios) | Qué es, para qué se usa, configuración, cómo añadir elementos y ejemplos de cada herramienta |
+| [Herramientas de soporte](docs/soporte.md) | Makefile, scripts, `docker/corp-ca` y CI |
+| [Uso desde los proyectos](docs/proyectos.md) | Alta, conexión, HTTPS, logs, métricas y backups |
+| [Proxy corporativo y CAs](docs/proxy-corporativo.md) | Docker, builds y contenedores detrás de un proxy con inspección TLS |
+
 ## Requisitos
 
 - Docker Engine 26+ y Docker Compose v2.30+ (se usan `include`, `extends` entre ficheros y `secrets` desde variables de entorno)
@@ -51,7 +62,7 @@ Guía completa (red compartida, HTTPS, logs, métricas, OTLP, baja y backups):
 │   └── generated/       # ca-bundle.pem montado en los contenedores
 ├── docker/corp-ca/      # helper para instalar las CAs en Dockerfiles propios
 ├── scripts/             # init-env, certs, alta de proyectos, backups...
-└── docs/
+└── docs/              # documentación (empieza por docs/README.md)
 ```
 
 ## Acceso HTTPS

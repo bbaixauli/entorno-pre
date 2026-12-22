@@ -3,6 +3,9 @@
     - Repositorio:
         - icon: github.png
           href: https://github.com/bbaixauli/entorno-pre
+    - Documentación del entorno:
+        - icon: mdi-book-open-variant
+          href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/README.md
     - Proxy corporativo:
         - icon: mdi-shield-key
           href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/proxy-corporativo.md

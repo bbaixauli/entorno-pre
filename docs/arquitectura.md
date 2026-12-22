@@ -1,0 +1,267 @@
+# Arquitectura
+
+El entorno PRE es un conjunto de servicios de infraestructura que corren en un
+único host con Docker Compose y que **comparten varios proyectos**. Cada
+proyecto tiene su propio `docker-compose.yml` y se conecta a la red
+`infra-shared` para usar las bases de datos, el almacenamiento S3, la identidad,
+el antivirus, el correo de pruebas y la observabilidad.
+
+## 1. Componentes
+
+```mermaid
+flowchart TB
+  user([Navegador / host]) -->|"https://*.pre.localhost :443"| caddy
+
+  subgraph shared["red infra-shared (proyectos + infraestructura)"]
+    caddy[Caddy<br/>proxy HTTPS]
+    pg[(PostgreSQL)]
+    redis[(Redis)]
+    rustfs[(RustFS S3)]
+    kc[Keycloak]
+    clam[ClamAV]
+    mail[Mailpit SMTP]
+    alloy[Alloy<br/>recolector]
+    proj1[[Proyecto A]]
+    proj2[[Proyecto B]]
+  end
+
+  subgraph backend["red infra-backend (solo infraestructura)"]
+    prom[Prometheus]
+    am[Alertmanager]
+    loki[Loki]
+    graf[Grafana]
+    exp[Exporters<br/>node · cAdvisor · pg · redis]
+    sp[socket-proxy]
+    tools[Homepage · Portainer · Dozzle<br/>pgAdmin · Redis Commander · Kuma]
+  end
+
+  proj1 & proj2 --> pg & redis & rustfs & kc & clam & mail
+  proj1 & proj2 -.OTLP / logs / métricas.-> alloy
+  kc --> pg
+  alloy -->|logs| loki
+  alloy -->|remote write| prom
+  alloy --> sp
+  prom --> exp
+  prom --> am --> mail
+  graf --> prom & loki & am
+  caddy --> kc & rustfs & graf & prom & am & mail & tools
+  sp -->|solo lectura| docker[(docker.sock)]
+```
+
+| Grupo | Fichero | Servicios |
+|---|---|---|
+| Proxy | `compose/proxy.yml` | caddy |
+| Datos | `compose/data.yml` | postgres, redis |
+| Almacenamiento | `compose/storage.yml` | rustfs |
+| Identidad | `compose/identity.yml` | keycloak |
+| Seguridad | `compose/security.yml` | clamav |
+| Supervisión | `compose/monitoring.yml` | prometheus, alertmanager, mailpit, node-exporter, cadvisor, postgres-exporter, redis-exporter |
+| Observabilidad | `compose/observability.yml` | socket-proxy, loki, alloy, grafana |
+| Gestión (profile `tools`) | `compose/tools.yml` | homepage, portainer, dozzle, pgadmin, redis-commander, uptime-kuma |
+| Base reutilizable | `compose/common.yml` | `corp` / `corp-env` (no arrancan; se usan con `extends`) |
+
+El `docker-compose.yml` raíz solo contiene `include:` de esos ficheros y la
+definición de las redes. Todos los ficheros comparten el `.env` de la raíz.
+
+## 2. Redes
+
+| Red | Subred por defecto | Quién está | Para qué |
+|---|---|---|---|
+| `infra-shared` | `172.30.250.0/24` (`INFRA_SHARED_SUBNET`) | Servicios que usan los proyectos + Caddy, Alloy, Grafana, Uptime Kuma + **los proyectos** | Los proyectos la declaran `external: true` y acceden por nombre (`postgres`, `redis`...) |
+| `infra-backend` | `172.30.251.0/24` (`INFRA_BACKEND_SUBNET`) | Toda la infraestructura | Supervisión y herramientas que los proyectos no deben ver |
+
+- Las subredes son **fijas y configurables** para evitar colisiones con rangos
+  corporativos (VPN, sedes).
+- Caddy tiene **IP fija** en `infra-shared` (`CADDY_SHARED_IP`, `172.30.250.10`)
+  y **alias de red** con todos los subdominios de la infraestructura
+  (`auth.pre.localhost`, `grafana.pre.localhost`...). Así un contenedor que
+  llama a `https://auth.pre.localhost` llega a Caddy y obtiene el mismo
+  certificado y el mismo issuer OIDC que el navegador.
+- **Solo Caddy publica puertos de uso general** (80/443, en `PROXY_BIND_ADDRESS`).
+  Postgres, Redis y ClamAV publican además un puerto en `BIND_ADDRESS`
+  (127.0.0.1) para acceder desde el host.
+
+## 3. Flujos principales
+
+### 3.1 Petición HTTPS desde el navegador
+
+```mermaid
+sequenceDiagram
+  participant B as Navegador
+  participant C as Caddy
+  participant S as Servicio (p. ej. Grafana)
+  B->>B: grafana.pre.localhost → 127.0.0.1 (*.localhost)
+  B->>C: TLS (certificado emitido por la CA local)
+  C->>C: basic auth (solo UIs sin login propio)
+  C->>S: HTTP en la red Docker (X-Forwarded-*)
+  S-->>B: respuesta
+```
+
+`*.localhost` resuelve a 127.0.0.1 en navegadores y en systemd-resolved, por lo
+que no hace falta tocar DNS. El certificado lo emite Caddy con una CA
+intermedia firmada por la **CA local** (`certs/local/root.crt`), en la que hay
+que confiar una vez (`make trust-ca`).
+
+### 3.2 Logs
+
+```mermaid
+flowchart LR
+  c1[contenedor infra] & c2[contenedor proyecto] -->|stdout/stderr| d[(Docker)]
+  d -->|API solo lectura| sp[socket-proxy] --> a[Alloy loki.source.docker]
+  app[app con OpenTelemetry] -->|OTLP 4317/4318| a2[Alloy otelcol] -->|/otlp| l
+  a -->|push| l[Loki] --> g[Grafana]
+```
+
+Alloy descubre todos los contenedores del host y envía su salida a Loki con
+las etiquetas `container`, `compose_project`, `service`, `stream` y
+`environment`. Un contenedor con la label `logging=false` se excluye.
+
+### 3.3 Métricas y alertas
+
+```mermaid
+flowchart LR
+  p[Prometheus] -->|scrape| e[exporters · Caddy · Keycloak · Loki · Alloy · Grafana]
+  proj[contenedor con labels prometheus.io/*] -->|scrape| a[Alloy] -->|remote write| p
+  otlp[app OTLP] --> a2[Alloy] -->|OTLP| p
+  p -->|reglas| am[Alertmanager] -->|email| m[Mailpit]
+  g[Grafana] --> p
+```
+
+### 3.4 Inicio de sesión (OIDC)
+
+```mermaid
+sequenceDiagram
+  participant B as Navegador
+  participant G as Grafana
+  participant K as Keycloak (realm infra)
+  B->>G: /login/generic_oauth
+  G-->>B: 302 a https://auth.pre.localhost/realms/infra/...auth
+  B->>K: login usuario/contraseña
+  K-->>B: 302 a Grafana con code
+  B->>G: /login/generic_oauth?code=...
+  G->>K: token + userinfo (https://auth.pre.localhost vía alias → Caddy, CA del bundle)
+  G-->>B: sesión (rol según el claim roles)
+```
+
+Los proyectos siguen el mismo patrón con su propio realm (`new-project.sh`).
+
+## 4. Certificados y confianza
+
+| Fichero | Origen | Uso |
+|---|---|---|
+| `certs/local/root.{crt,key}` | `make certs` (una vez, 10 años) | Raíz de la CA de Caddy para `*.DOMAIN`. **La clave no se versiona.** |
+| `certs/corporate/*.crt` | Lo copias tú | CAs corporativas (proxy con inspección TLS, servicios internos) |
+| `certs/generated/ca-bundle.pem` | `make certs` | CAs del sistema + corporativas + CA local. Se monta en los contenedores |
+
+El bundle se monta mediante los servicios base de `compose/common.yml`:
+
+- **`corp`**: en `/etc/ssl/certs/ca-certificates.crt` (sustituye el almacén
+  del sistema en Alpine/Debian/Ubuntu/busybox) y en `/certs/ca-bundle.pem`, más
+  `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE` y `NODE_EXTRA_CA_CERTS`.
+- **`corp-env`**: igual pero sin sustituir el almacén del sistema (para
+  imágenes RHEL/UBI como Keycloak, que usa `KC_TRUSTSTORE_PATHS`).
+
+Ambos inyectan también `HTTP_PROXY`, `HTTPS_PROXY` y un `NO_PROXY` que siempre
+incluye los nombres de los servicios, las subredes internas, `localhost` y
+`*.DOMAIN`. Detalle en [proxy-corporativo.md](proxy-corporativo.md).
+
+## 5. Persistencia
+
+Todos los datos viven en **volúmenes con nombre** (`infra_<volumen>`):
+
+| Volumen | Servicio | Contenido |
+|---|---|---|
+| `postgres_data` | postgres | Todas las BBDD (incluidas Keycloak y proyectos) |
+| `redis_data` | redis | AOF/RDB y `acl/users.acl` (usuarios de proyectos) |
+| `rustfs_data`, `rustfs_logs` | rustfs | Objetos S3, metadatos, IAM |
+| `clamav_db` | clamav | Firmas de virus |
+| `prometheus_data` | prometheus | Series temporales |
+| `alertmanager_data` | alertmanager | Silencios y estado de notificaciones |
+| `mailpit_data` | mailpit | Correos recibidos |
+| `loki_data` | loki | Logs |
+| `alloy_data` | alloy | WAL y posiciones de lectura |
+| `grafana_data` | grafana | BBDD SQLite de Grafana (usuarios, preferencias) |
+| `caddy_data`, `caddy_config` | caddy | CA intermedia y certificados emitidos |
+| `portainer_data`, `pgadmin_data`, `uptime_kuma_data` | herramientas | Configuración propia |
+
+`make down` conserva los volúmenes. `docker compose down -v` **los borra**.
+Copias de seguridad: `make backup` ([soporte.md](soporte.md#backupsh)).
+
+## 6. Seguridad
+
+- `.env`, `certs/local/`, `certs/corporate/` y `projects/` no se versionan.
+- Credenciales generadas aleatoriamente (`make env`), nunca valores por defecto.
+- Aislamiento entre proyectos:
+  - PostgreSQL: cada proyecto tiene su usuario y su BBDD, sin `CONNECT` para `PUBLIC`.
+  - Redis: ACL limitada al prefijo `<proyecto>:*`, con el usuario `default` deshabilitado.
+  - S3: una política por bucket.
+  - Keycloak: un realm por proyecto.
+- UIs sin login propio protegidas con basic auth en Caddy.
+- La API de Docker se expone en **solo lectura** mediante socket-proxy;
+  únicamente Portainer (que gestiona contenedores) monta el socket con escritura.
+- Puertos directos solo en 127.0.0.1 por defecto.
+
+## 7. Profiles y arranque
+
+- `COMPOSE_PROFILES=tools` (por defecto) arranca también las herramientas de
+  gestión. Si se deja vacío, solo se arranca la infraestructura (17 servicios en lugar de 23).
+- Las dependencias usan `depends_on` con `condition: service_healthy` cuando
+  importa el orden (Keycloak espera a Postgres; los exporters, a sus servicios).
+- Todos los servicios tienen `restart: unless-stopped` y límite de memoria.
+- Healthcheck: lo definen en Compose los servicios de los que dependen otros o
+  que la CI espera con `--wait`. Algunas imágenes traen el suyo propio
+  (cAdvisor, Mailpit, Uptime Kuma). Loki, Alloy y los exporters usan imágenes
+  mínimas sin `wget`: los vigila Prometheus (alerta `TargetDown`) y la CI
+  comprueba que responden.
+
+## 8. Recursos
+
+Orden de magnitud con el entorno en reposo: 5-6 GB de RAM. Los mayores
+consumidores son ClamAV (~1,5 GB, que se duplica al recargar firmas), Keycloak
+(~700 MB), Prometheus, RustFS y Postgres. Los límites se ajustan con las
+variables `*_MEMORY_LIMIT`.
+
+## 9. Añadir un servicio nuevo a la infraestructura
+
+1. **Compose**: crea `compose/<grupo>.yml` (o añádelo a uno existente) con la
+   imagen fijada mediante una variable de `.env`:
+
+   ```yaml
+   services:
+     miservicio:
+       image: vendor/miservicio:${MISERVICIO_VERSION:?}
+       extends:                    # si sale a Internet o llama a https://*.DOMAIN
+         file: common.yml
+         service: corp
+       restart: unless-stopped
+       environment:
+         TZ: ${TZ:-UTC}
+       volumes:
+         - miservicio_data:/data
+       networks: [backend]         # + shared si lo usan los proyectos
+       healthcheck:
+         test: ["CMD", "wget", "-q", "-Y", "off", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+       deploy:
+         resources:
+           limits:
+             memory: 256M
+   volumes:
+     miservicio_data:
+   ```
+
+   > Usa `wget -Y off` en los healthchecks: el `wget` de busybox ignora
+   > `no_proxy` y, detrás de un proxy corporativo, enviaría al proxy incluso
+   > las peticiones a 127.0.0.1.
+
+2. **`docker-compose.yml`**: añade el fichero a `include:` si es nuevo.
+3. **`.env.example`**: versión y variables (`CHANGE_ME` para los secretos).
+   `make env` las incorpora a los `.env` existentes.
+4. **`NO_PROXY`**: añade el nombre del servicio a la lista de `compose/common.yml`.
+5. **HTTPS**: `config/caddy/sites/NN-miservicio.caddy` y el alias
+   `miservicio.${DOMAIN}` en `compose/proxy.yml` si otros contenedores tienen que
+   llegar a la URL pública.
+6. **Supervisión**: job en `config/prometheus/prometheus.yml` si expone métricas;
+   entrada en `config/homepage/services.yaml`.
+7. **Pruebas**: comprobación en `tests/ci/smoke.sh` y, si aplica, validación de
+   su configuración en `tests/ci/lint.sh`.
+8. **Documentación**: `docs/servicios/miservicio.md` y su fila en `docs/README.md`.

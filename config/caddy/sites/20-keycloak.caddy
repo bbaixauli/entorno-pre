@@ -1,0 +1,5 @@
+# Keycloak. La API de gestión (health/metrics, puerto 9000) no se publica.
+auth.{$DOMAIN} {
+	import common
+	reverse_proxy keycloak:8080
+}

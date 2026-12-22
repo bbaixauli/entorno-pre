@@ -59,6 +59,19 @@ con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
 Los proyectos pueden publicar sus propios vhosts en `config/caddy/projects/`
 (ver [su README](config/caddy/projects/README.md)) y aplicarlos con `make caddy-reload`.
 
+## Servicios para los proyectos
+
+Desde cualquier contenedor conectado a `infra-shared`:
+
+| Servicio | Dirección | Notas |
+|---|---|---|
+| PostgreSQL 18 | `postgres:5432` | Una BBDD y un usuario por proyecto. Admin: `POSTGRES_ADMIN_USER`. Desde el host: `127.0.0.1:${POSTGRES_HOST_PORT}`. |
+| Redis 8 | `redis:6379` | Usuarios ACL por proyecto restringidos a `<proyecto>:*`. El usuario `default` está deshabilitado. Desde el host: `127.0.0.1:${REDIS_HOST_PORT}`. |
+
+> No conectes a `infra-shared` servicios de tus proyectos con el mismo nombre
+> que los de la infraestructura (`postgres`, `redis`...): el DNS de Docker los
+> mezclaría.
+
 ## Redes
 
 | Red | Uso |

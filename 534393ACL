@@ -1,0 +1,4 @@
+user default off resetkeys resetchannels -@all
+user admin on #534393(sha "534393REDIS_ADMIN_PASSWORD") ~* &* +@all
+user monitor on #534393(sha "534393REDIS_EXPORTER_PASSWORD") resetkeys resetchannels -@all +@connection +info +config|get +client|list +client|info +slowlog +latency +memory|stats +module|list +cluster|info +select
+user healthcheck on nopass resetkeys resetchannels -@all +ping

@@ -1,0 +1,22 @@
+apiVersion: 1
+
+providers:
+  # Dashboards propios del entorno (versionados)
+  - name: infra
+    folder: Entorno PRE
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards/infra
+
+  # Dashboards de la comunidad descargados con `make dashboards` (no versionados)
+  - name: community
+    folder: Comunidad
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards/community

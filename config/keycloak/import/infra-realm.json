@@ -1,0 +1,87 @@
+{
+  "realm": "infra",
+  "displayName": "Entorno PRE - Infraestructura",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": true,
+  "bruteForceProtected": true,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "keycloak@entorno-pre.local",
+    "fromDisplayName": "Keycloak PRE",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
+  "roles": {
+    "client": {
+      "grafana": [
+        { "name": "admin", "description": "Grafana Server Admin" },
+        { "name": "editor", "description": "Grafana Editor" },
+        { "name": "viewer", "description": "Grafana Viewer" }
+      ]
+    }
+  },
+  "groups": [
+    { "name": "infra-admins", "clientRoles": { "grafana": ["admin"] } },
+    { "name": "infra-editors", "clientRoles": { "grafana": ["editor"] } },
+    { "name": "infra-viewers", "clientRoles": { "grafana": ["viewer"] } }
+  ],
+  "users": [
+    {
+      "username": "${INFRA_ADMIN_USER}",
+      "email": "${INFRA_ADMIN_EMAIL}",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Infraestructura",
+      "enabled": true,
+      "credentials": [
+        { "type": "password", "value": "${INFRA_ADMIN_PASSWORD}", "temporary": false }
+      ],
+      "groups": ["infra-admins"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "grafana",
+      "name": "Grafana",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GRAFANA_OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "https://grafana.${DOMAIN}",
+      "baseUrl": "/",
+      "redirectUris": ["https://grafana.${DOMAIN}/login/generic_oauth"],
+      "webOrigins": ["https://grafana.${DOMAIN}"],
+      "attributes": {
+        "post.logout.redirect.uris": "https://grafana.${DOMAIN}/login",
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "grafana roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "grafana",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

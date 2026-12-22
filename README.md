@@ -61,6 +61,8 @@ con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
 | `https://prometheus.pre.localhost` | Prometheus (basic auth) |
 | `https://alertmanager.pre.localhost` | Alertmanager (basic auth) |
 | `https://mail.pre.localhost` | Mailpit: correos de alertas, Keycloak y proyectos (basic auth) |
+| `https://grafana.pre.localhost` | Grafana: login con Keycloak (realm `infra`, `INFRA_ADMIN_USER`) o local (`GRAFANA_ADMIN_USER`) |
+| `https://alloy.pre.localhost` | UI de depuración de Alloy (basic auth) |
 
 Los proyectos pueden publicar sus propios vhosts en `config/caddy/projects/`
 (ver [su README](config/caddy/projects/README.md)) y aplicarlos con `make caddy-reload`.
@@ -77,6 +79,27 @@ Desde cualquier contenedor conectado a `infra-shared`:
 | RustFS (S3) | `http://rustfs:9000` | Path-style desde contenedores (`force_path_style`). Desde el host: `https://s3.${DOMAIN}` (también virtual-hosted: `https://<bucket>.s3.${DOMAIN}`). |
 | SMTP (Mailpit) | `mailpit:1025` | Sin TLS, acepta cualquier usuario/contraseña. Los correos no salen del entorno: se ven en `https://mail.${DOMAIN}`. |
 | ClamAV | `clamav:3310` | Protocolo clamd (`INSTREAM`). Límite por fichero `CLAMAV_MAX_SIZE`. La primera descarga de firmas tarda unos minutos. Desde el host: `127.0.0.1:${CLAMAV_HOST_PORT}`. |
+
+### Logs, métricas y OTLP
+
+- **Logs**: Alloy recoge automáticamente la salida de **todos** los contenedores
+  del host y la envía a Loki con las etiquetas `compose_project`, `service` y `container`.
+  Para excluir un contenedor, ponle la label `logging=false`.
+- **Métricas**: para que Prometheus recoja las métricas de un contenedor conectado a `infra-shared`, añade estas labels:
+
+  ```yaml
+  labels:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: /metrics      # opcional
+  ```
+
+- **OTLP**: logs y métricas a `http://alloy:4318` (HTTP) o `alloy:4317` (gRPC).
+- **Grafana**: dashboard *Entorno PRE - Resumen* (estado, recursos por contenedor
+  y logs filtrables por proyecto). `make dashboards` añade los de la comunidad
+  (Node Exporter, cAdvisor, PostgreSQL, Redis).
+- **SSO**: en el primer arranque Keycloak importa el realm `infra`, con el cliente
+  `grafana` y los grupos `infra-admins`, `infra-editors` e `infra-viewers`.
 
 > No conectes a `infra-shared` servicios de tus proyectos con el mismo nombre
 > que los de la infraestructura (`postgres`, `redis`...): el DNS de Docker los

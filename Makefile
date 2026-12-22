@@ -64,7 +64,7 @@ caddy-reload: caddy-validate ## Recarga la configuración de Caddy sin cortes
 	$(call CADDY_EXEC,reload)
 
 # --- Supervisión -----------------------------------------------------------------
-.PHONY: prom-check prom-reload am-check am-reload
+.PHONY: prom-check prom-reload am-check am-reload dashboards
 prom-check: ## Valida la configuración y reglas de Prometheus (promtool)
 	$(COMPOSE) exec prometheus promtool check config /etc/prometheus/prometheus.yml
 
@@ -73,6 +73,9 @@ prom-reload: prom-check ## Recarga la configuración de Prometheus
 
 am-check: ## Valida la configuración de Alertmanager (amtool)
 	$(COMPOSE) exec alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+
+dashboards: certs ## Descarga dashboards de grafana.com (GRAFANA_COMMUNITY_DASHBOARDS)
+	@scripts/fetch-dashboards.sh
 
 am-reload: am-check ## Recarga la configuración de Alertmanager
 	$(COMPOSE) exec alertmanager wget -q -O /dev/null --post-data='' http://127.0.0.1:9093/-/reload && echo "Alertmanager recargado"

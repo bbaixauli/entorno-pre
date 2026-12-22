@@ -19,3 +19,6 @@ backups/
 # Ficheros de trabajo de algunas herramientas
 *.log
 .DS_Store
+
+# Dashboards de la comunidad (make dashboards)
+config/grafana/dashboards/community/*.json

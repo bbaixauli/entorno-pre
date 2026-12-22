@@ -1,0 +1,172 @@
+// =============================================================================
+// Grafana Alloy - recolector del entorno PRE
+//
+//  1. Logs de TODOS los contenedores del host (infra y proyectos) -> Loki
+//     Labels: container, compose_project, service, environment
+//     Opt-out por contenedor: label `logging=false`
+//  2. Métricas de contenedores en infra-shared con labels:
+//       prometheus.io/scrape=true   (obligatorio)
+//       prometheus.io/port=8080     (puerto de métricas)
+//       prometheus.io/path=/metrics (opcional)
+//       prometheus.io/job=miapp     (opcional, por defecto el servicio compose)
+//     -> Prometheus (remote write)
+//  3. Receptor OTLP (alloy:4317 gRPC, alloy:4318 HTTP) para logs y métricas
+//     de los proyectos -> Loki / Prometheus (endpoints OTLP nativos)
+//
+// UI de depuración: https://alloy.DOMAIN (basic auth)
+// =============================================================================
+
+logging {
+  level  = "info"
+  format = "json"
+}
+
+// --- Descubrimiento de contenedores (vía socket-proxy de solo lectura) ------
+discovery.docker "containers" {
+  host             = "tcp://socket-proxy:2375"
+  refresh_interval = "15s"
+}
+
+// --- 1. Logs -------------------------------------------------------------------
+discovery.relabel "logs" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_logging"]
+    regex         = "false"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "tcp://socket-proxy:2375"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.logs.rules
+  forward_to    = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  stage.static_labels {
+    values = {
+      environment = sys.env("ALLOY_ENVIRONMENT"),
+    }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// --- 2. Métricas de contenedores etiquetados -----------------------------------
+discovery.relabel "metrics" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_prometheus_io_scrape"]
+    regex         = "true"
+    action        = "keep"
+  }
+  // Solo la IP de la red compartida (evita duplicados si el contenedor está
+  // en varias redes)
+  rule {
+    source_labels = ["__meta_docker_network_name"]
+    regex         = "infra-shared"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__address__", "__meta_docker_container_label_prometheus_io_port"]
+    regex         = "(.+):\\d+;(\\d+)"
+    replacement   = "$1:$2"
+    target_label  = "__address__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_prometheus_io_path"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "instance"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "job"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_prometheus_io_job"]
+    regex         = "(.+)"
+    target_label  = "job"
+  }
+}
+
+prometheus.scrape "containers" {
+  targets         = discovery.relabel.metrics.output
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.remote_write "default" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+// --- 3. OTLP ---------------------------------------------------------------------
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    metrics = [otelcol.processor.batch.default.input]
+    logs    = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    metrics = [otelcol.exporter.otlphttp.prometheus.input]
+    logs    = [otelcol.exporter.otlphttp.loki.input]
+  }
+}
+
+// Prometheus: /api/v1/otlp/v1/metrics (--web.enable-otlp-receiver)
+otelcol.exporter.otlphttp "prometheus" {
+  client {
+    endpoint = "http://prometheus:9090/api/v1/otlp"
+  }
+}
+
+// Loki: /otlp/v1/logs
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "http://loki:3100/otlp"
+  }
+}

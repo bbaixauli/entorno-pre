@@ -55,6 +55,8 @@ con basic auth: `ADMIN_BASIC_AUTH_USER` / `ADMIN_BASIC_AUTH_PASSWORD` de `.env`.
 | URL | Servicio |
 |---|---|
 | `https://pre.localhost` | Portal de inicio |
+| `https://s3.pre.localhost` | API S3 (RustFS) |
+| `https://s3-console.pre.localhost` | Consola de RustFS (`RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY`) |
 
 Los proyectos pueden publicar sus propios vhosts en `config/caddy/projects/`
 (ver [su README](config/caddy/projects/README.md)) y aplicarlos con `make caddy-reload`.
@@ -67,6 +69,7 @@ Desde cualquier contenedor conectado a `infra-shared`:
 |---|---|---|
 | PostgreSQL 18 | `postgres:5432` | Una BBDD y un usuario por proyecto. Admin: `POSTGRES_ADMIN_USER`. Desde el host: `127.0.0.1:${POSTGRES_HOST_PORT}`. |
 | Redis 8 | `redis:6379` | Usuarios ACL por proyecto restringidos a `<proyecto>:*`. El usuario `default` está deshabilitado. Desde el host: `127.0.0.1:${REDIS_HOST_PORT}`. |
+| RustFS (S3) | `http://rustfs:9000` | Path-style desde contenedores (`force_path_style`). Desde el host: `https://s3.${DOMAIN}` (también virtual-hosted: `https://<bucket>.s3.${DOMAIN}`). |
 
 > No conectes a `infra-shared` servicios de tus proyectos con el mismo nombre
 > que los de la infraestructura (`postgres`, `redis`...): el DNS de Docker los

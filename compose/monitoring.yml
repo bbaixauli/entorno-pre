@@ -1,0 +1,175 @@
+# =============================================================================
+# Supervisión: métricas y alertas
+#   Prometheus   -> https://prometheus.${DOMAIN}  (basic auth)
+#   Alertmanager -> https://alertmanager.${DOMAIN} (basic auth)
+#   Mailpit      -> https://mail.${DOMAIN} (basic auth) | SMTP mailpit:1025
+#   Exporters: node-exporter, cAdvisor, postgres-exporter, redis-exporter
+# =============================================================================
+services:
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_VERSION:?}
+    extends:
+      file: common.yml
+      service: corp
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-30d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-20GB}
+      - --web.external-url=https://prometheus.${DOMAIN:?}
+      # Alloy envía por remote write las métricas de los proyectos y OTLP
+      - --web.enable-remote-write-receiver
+      - --web.enable-otlp-receiver
+      # POST /-/reload para recargar la configuración (make prom-reload)
+      - --web.enable-lifecycle
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ../config/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${PROMETHEUS_MEMORY_LIMIT:-2G}
+
+  alertmanager:
+    image: prom/alertmanager:${ALERTMANAGER_VERSION:?}
+    extends:
+      file: common.yml
+      service: corp
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=https://alertmanager.${DOMAIN:?}
+      # Nodo único: sin clúster
+      - --cluster.listen-address=
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ../config/alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # SMTP de pruebas: recibe las alertas y cualquier correo de Keycloak o de los
+  # proyectos (smtp://mailpit:1025, sin TLS, acepta cualquier usuario).
+  mailpit:
+    image: axllent/mailpit:${MAILPIT_VERSION:?}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: ${MAILPIT_MAX_MESSAGES:-5000}
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_WEBROOT: /
+    volumes:
+      - mailpit_data:/data
+    networks:
+      - shared
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  node-exporter:
+    image: prom/node-exporter:${NODE_EXPORTER_VERSION:?}
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/lib/containers/.+)($$|/)
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:${CADVISOR_VERSION:?}
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --disable_metrics=percpu,sched,tcp,udp,hugetlb,referenced_memory,cpu_topology,resctrl
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:${POSTGRES_EXPORTER_VERSION:?}
+    restart: unless-stopped
+    command:
+      - --collector.stat_statements
+    environment:
+      DATA_SOURCE_URI: postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: postgres_exporter
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  redis-exporter:
+    image: oliver006/redis_exporter:${REDIS_EXPORTER_VERSION:?}
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_USER: monitor
+      REDIS_PASSWORD: ${REDIS_EXPORTER_PASSWORD:?}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  mailpit_data:

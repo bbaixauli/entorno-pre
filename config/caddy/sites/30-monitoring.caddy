@@ -1,0 +1,18 @@
+# Supervisión (UIs sin login propio: basic auth del entorno)
+prometheus.{$DOMAIN} {
+	import common
+	import admin_auth
+	reverse_proxy prometheus:9090
+}
+
+alertmanager.{$DOMAIN} {
+	import common
+	import admin_auth
+	reverse_proxy alertmanager:9093
+}
+
+mail.{$DOMAIN} {
+	import common
+	import admin_auth
+	reverse_proxy mailpit:8025
+}

@@ -1,2 +1,55 @@
 # entorno-pre
-Entorno PRE
+
+Entorno de preproducción **compartido por varios proyectos**, levantado con Docker Compose:
+bases de datos, almacenamiento S3, proxy HTTPS, supervisión y logs, antivirus,
+identidad y herramientas de gestión.
+
+Está preparado para hosts en **redes corporativas con proxy** y con **CAs no estándar**
+(inspección TLS, CAs internas o autofirmadas), tanto en los builds como en la ejecución.
+Ver [docs/proxy-corporativo.md](docs/proxy-corporativo.md).
+
+## Requisitos
+
+- Docker Engine 26+ y Docker Compose v2.30+ (se usan `include`, `extends` entre ficheros y `secrets` desde variables de entorno)
+- `openssl`, `bash` y `make` en el host
+- ~8 GB de RAM libres para el entorno completo (ClamAV consume ~1,5 GB)
+
+## Puesta en marcha
+
+```bash
+make init        # crea .env con contraseñas aleatorias + CA local + bundle de CAs
+$EDITOR .env     # revisa DOMAIN, proxy corporativo, versiones...
+make up          # arranca el entorno
+make ps          # estado
+```
+
+`make help` lista todas las tareas.
+
+## Estructura
+
+```
+├── docker-compose.yml   # compose raíz: include de compose/*.yml + redes
+├── .env.example         # configuración (copiada a .env por `make env`)
+├── compose/             # un fichero por grupo de servicios
+│   └── common.yml       # servicios base (proxy corporativo + CAs) para `extends`
+├── config/              # configuración montada en los contenedores
+├── certs/
+│   ├── corporate/       # ← deja aquí las CAs corporativas (no se versionan)
+│   ├── local/           # CA local del dominio (generada, no se versiona)
+│   └── generated/       # ca-bundle.pem montado en los contenedores
+├── docker/corp-ca/      # helper para instalar las CAs en Dockerfiles propios
+├── scripts/             # init-env, certs, alta de proyectos, backups...
+└── docs/
+```
+
+## Redes
+
+| Red | Uso |
+|---|---|
+| `infra-shared` | Compartida con los proyectos. Declárala como `external: true` en el compose del proyecto y accede a los servicios por nombre. |
+| `infra-backend` | Interna de la infraestructura (supervisión, herramientas). |
+
+## Seguridad
+
+- `.env`, `certs/local/` (clave privada de la CA), `certs/corporate/` y `projects/` están en `.gitignore`.
+- Solo el proxy HTTPS publica puertos en el host; el resto de servicios se publican, si acaso, en `BIND_ADDRESS` (127.0.0.1 por defecto).

@@ -1,0 +1,20 @@
+# =============================================================================
+# Entorno PRE compartido
+# -----------------------------------------------------------------------------
+# Cada grupo de servicios vive en compose/<grupo>.yml. Los proyectos se conectan
+# a la red externa `infra-shared` y acceden a los servicios por su nombre
+# (postgres, redis, rustfs, keycloak, clamav, alloy...).
+# =============================================================================
+name: ${COMPOSE_PROJECT_NAME:-infra}
+
+include: []
+
+networks:
+  # Red compartida con los proyectos (en sus compose: `external: true`).
+  shared:
+    name: infra-shared
+    driver: bridge
+  # Red interna de la infraestructura (supervisión, herramientas...).
+  backend:
+    name: infra-backend
+    driver: bridge

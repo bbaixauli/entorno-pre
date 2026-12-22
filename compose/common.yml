@@ -1,0 +1,43 @@
+# =============================================================================
+# Servicios base reutilizables mediante `extends` (no se arrancan por sí solos:
+# este fichero no está en el `include` del compose raíz).
+#
+#   corp-env  -> variables de proxy corporativo + bundle de CAs en /certs
+#   corp      -> corp-env + bundle montado sobre la ruta del sistema
+#                (Alpine/Debian/Ubuntu/busybox). Úsalo salvo en imágenes
+#                RHEL/UBI (p. ej. Keycloak), que usan corp-env.
+#
+# El bundle (certs/generated/ca-bundle.pem) lo genera `make certs` y contiene
+# las CAs del sistema + las corporativas (certs/corporate) + la CA local.
+# =============================================================================
+services:
+  corp-env:
+    environment:
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      http_proxy: ${HTTP_PROXY:-}
+      https_proxy: ${HTTPS_PROXY:-}
+      NO_PROXY: &no_proxy localhost,127.0.0.1,::1,.localhost,${DOMAIN:-pre.localhost},.${DOMAIN:-pre.localhost},.infra-shared,.infra-backend,caddy,postgres,redis,rustfs,keycloak,clamav,prometheus,alertmanager,node-exporter,cadvisor,postgres-exporter,redis-exporter,mailpit,loki,alloy,grafana,socket-proxy,homepage,portainer,dozzle,pgadmin,redis-commander,uptime-kuma,${EXTRA_NO_PROXY:-}
+      no_proxy: *no_proxy
+      # Go (Grafana, Prometheus, Caddy, Alloy...), OpenSSL, curl, Python, Node
+      SSL_CERT_FILE: /certs/ca-bundle.pem
+      CURL_CA_BUNDLE: /certs/ca-bundle.pem
+      REQUESTS_CA_BUNDLE: /certs/ca-bundle.pem
+      NODE_EXTRA_CA_CERTS: /certs/ca-bundle.pem
+    volumes:
+      - type: bind
+        source: ../certs/generated/ca-bundle.pem
+        target: /certs/ca-bundle.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+  corp:
+    extends: corp-env
+    volumes:
+      - type: bind
+        source: ../certs/generated/ca-bundle.pem
+        target: /etc/ssl/certs/ca-certificates.crt
+        read_only: true
+        bind:
+          create_host_path: false

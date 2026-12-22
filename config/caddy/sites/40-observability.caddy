@@ -1,0 +1,12 @@
+# Grafana (login propio + SSO con Keycloak)
+grafana.{$DOMAIN} {
+	import common
+	reverse_proxy grafana:3000
+}
+
+# UI de depuración de Alloy (sin login propio)
+alloy.{$DOMAIN} {
+	import common
+	import admin_auth
+	reverse_proxy alloy:12345
+}

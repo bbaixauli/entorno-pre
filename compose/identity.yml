@@ -13,7 +13,8 @@ services:
       file: common.yml
       service: corp-env
     restart: unless-stopped
-    command: ["start"]
+    # --import-realm: importa config/keycloak/import/*-realm.json si el realm no existe
+    command: ["start", "--import-realm"]
     environment:
       TZ: ${TZ:-UTC}
       # Base de datos
@@ -45,6 +46,14 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=30
+      # Placeholders del realm "infra" (config/keycloak/import/infra-realm.json)
+      DOMAIN: ${DOMAIN:?}
+      INFRA_ADMIN_USER: ${INFRA_ADMIN_USER:?}
+      INFRA_ADMIN_EMAIL: ${INFRA_ADMIN_EMAIL:?}
+      INFRA_ADMIN_PASSWORD: ${INFRA_ADMIN_PASSWORD:?}
+      GRAFANA_OIDC_CLIENT_SECRET: ${GRAFANA_OIDC_CLIENT_SECRET:?}
+    volumes:
+      - ../config/keycloak/import:/opt/keycloak/data/import:ro
     depends_on:
       postgres:
         condition: service_healthy

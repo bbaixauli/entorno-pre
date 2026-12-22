@@ -44,6 +44,7 @@ services:
           - s3.${DOMAIN:?}
           - s3-console.${DOMAIN:?}
           - grafana.${DOMAIN:?}
+          - alloy.${DOMAIN:?}
           - prometheus.${DOMAIN:?}
           - alertmanager.${DOMAIN:?}
           - mail.${DOMAIN:?}

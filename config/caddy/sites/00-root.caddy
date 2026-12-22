@@ -1,5 +1,6 @@
-# Raíz del dominio. Se sustituye por el portal Homepage cuando está disponible.
+# Portal de inicio (Homepage, profile "tools")
 {$DOMAIN} {
 	import common
-	respond "Entorno PRE ({$DOMAIN}) operativo" 200
+	import admin_auth
+	reverse_proxy homepage:3000
 }

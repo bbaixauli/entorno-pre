@@ -1,0 +1,178 @@
+# =============================================================================
+# Herramientas de gestión (profile "tools", activo por defecto en .env)
+#   Homepage        -> https://${DOMAIN}            (basic auth)
+#   Portainer CE    -> https://portainer.${DOMAIN}
+#   Dozzle          -> https://logs.${DOMAIN}       (basic auth)
+#   pgAdmin 4       -> https://pgadmin.${DOMAIN}
+#   Redis Commander -> https://redis.${DOMAIN}      (basic auth)
+#   Uptime Kuma     -> https://status.${DOMAIN}
+# =============================================================================
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:${HOMEPAGE_VERSION:?}
+    profiles: [tools]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      HOMEPAGE_ALLOWED_HOSTS: ${DOMAIN:?}
+      HOMEPAGE_VAR_DOMAIN: ${DOMAIN:?}
+      HOMEPAGE_VAR_PROJECT: ${COMPOSE_PROJECT_NAME:-infra}
+      LOG_TARGETS: stdout
+    volumes:
+      # Configuración completa en solo lectura (si faltara algún fichero,
+      # Homepage intentaría crear su plantilla)
+      - ../config/homepage:/app/config:ro
+    networks:
+      - backend
+    depends_on:
+      - socket-proxy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  portainer:
+    image: portainer/portainer-ce:${PORTAINER_VERSION:?}
+    profiles: [tools]
+    extends:
+      file: common.yml
+      service: corp
+    restart: unless-stopped
+    # Portainer gestiona (crea/para/borra) contenedores: necesita el socket con
+    # escritura, no el socket-proxy de solo lectura.
+    command:
+      - -H
+      - unix:///var/run/docker.sock
+      - --admin-password-file=/run/secrets/portainer_admin_password
+    environment:
+      TZ: ${TZ:-UTC}
+    secrets:
+      - portainer_admin_password
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/api/system/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  dozzle:
+    image: amir20/dozzle:${DOZZLE_VERSION:?}
+    profiles: [tools]
+    restart: unless-stopped
+    environment:
+      DOCKER_HOST: tcp://socket-proxy:2375
+      DOZZLE_NO_ANALYTICS: "true"
+      DOZZLE_HOSTNAME: entorno-pre
+    networks:
+      - backend
+    depends_on:
+      - socket-proxy
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  pgadmin:
+    image: dpage/pgadmin4:${PGADMIN_VERSION:?}
+    profiles: [tools]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?}
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+      PGADMIN_LISTEN_PORT: "80"
+      PGADMIN_DISABLE_POSTFIX: "true"
+      # Los PGADMIN_CONFIG_* son literales Python
+      PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS: "['local']"
+      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
+      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: "True"
+      PGADMIN_CONFIG_CONSOLE_LOG_LEVEL: "30"
+    volumes:
+      - ../config/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - backend
+    depends_on:
+      - postgres
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/misc/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  redis-commander:
+    image: ghcr.io/joeferner/redis-commander:${REDIS_COMMANDER_VERSION:?}
+    profiles: [tools]
+    restart: unless-stopped
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_USERNAME: admin
+      REDIS_PASSWORD: ${REDIS_ADMIN_PASSWORD:?}
+      # La autenticación de la UI la hace Caddy (basic auth)
+    networks:
+      - backend
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:${UPTIME_KUMA_VERSION:?}
+    profiles: [tools]
+    extends:
+      file: common.yml
+      service: corp
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      UPTIME_KUMA_DB_TYPE: sqlite
+      # Se heredan las CAs pero NO el proxy global: Node/axios no entiende los
+      # CIDR de NO_PROXY y los monitores internos acabarían en el proxy
+      # corporativo. El proxy se configura por monitor en la UI de Kuma.
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+    volumes:
+      - uptime_kuma_data:/app/data
+    # En infra-shared para monitorizar los servicios de los proyectos y las
+    # URLs https://*.DOMAIN (resuelven a Caddy y confía en la CA local)
+    networks:
+      - shared
+      - backend
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+secrets:
+  portainer_admin_password:
+    environment: PORTAINER_ADMIN_PASSWORD
+
+volumes:
+  portainer_data:
+  pgadmin_data:
+  uptime_kuma_data:

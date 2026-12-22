@@ -1,0 +1,104 @@
+# https://gethomepage.dev/configs/services/
+# {{HOMEPAGE_VAR_DOMAIN}} y {{HOMEPAGE_VAR_PROJECT}} vienen de compose/tools.yml.
+# `container` = nombre del contenedor (estado y estadísticas vía socket-proxy).
+# `siteMonitor` usa URLs internas (más robustas que pasar por Caddy).
+
+- Datos:
+    - PostgreSQL:
+        icon: postgres.png
+        description: postgres:5432
+        href: https://pgadmin.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-postgres-1"
+    - Redis:
+        icon: redis.png
+        description: redis:6379
+        href: https://redis.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-redis-1"
+    - RustFS (S3):
+        icon: mdi-bucket
+        description: Consola S3 · API http://rustfs:9000
+        href: https://s3-console.{{HOMEPAGE_VAR_DOMAIN}}
+        siteMonitor: http://rustfs:9000/health
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-rustfs-1"
+    - Mailpit:
+        icon: mailpit.png
+        description: SMTP mailpit:1025
+        href: https://mail.{{HOMEPAGE_VAR_DOMAIN}}
+        siteMonitor: http://mailpit:8025/livez
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-mailpit-1"
+
+- Identidad y seguridad:
+    - Keycloak:
+        icon: keycloak.png
+        description: Identidad (realm infra)
+        href: https://auth.{{HOMEPAGE_VAR_DOMAIN}}/admin/
+        siteMonitor: http://keycloak:9000/health/ready
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-keycloak-1"
+    - ClamAV:
+        icon: clamav.png
+        description: Antivirus clamav:3310
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-clamav-1"
+
+- Supervisión:
+    - Grafana:
+        icon: grafana.png
+        description: Dashboards y logs
+        href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}
+        siteMonitor: http://grafana:3000/api/health
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-grafana-1"
+    - Prometheus:
+        icon: prometheus.png
+        description: Métricas
+        href: https://prometheus.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-prometheus-1"
+        widget:
+          type: prometheus
+          url: http://prometheus:9090
+    - Alertmanager:
+        icon: alertmanager.png
+        description: Alertas
+        href: https://alertmanager.{{HOMEPAGE_VAR_DOMAIN}}
+        siteMonitor: http://alertmanager:9093/-/healthy
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-alertmanager-1"
+    - Loki / Alloy:
+        icon: loki.png
+        description: Logs · OTLP alloy:4317/4318
+        href: https://alloy.{{HOMEPAGE_VAR_DOMAIN}}
+        siteMonitor: http://loki:3100/ready
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-alloy-1"
+
+- Gestión:
+    - Portainer:
+        icon: portainer.png
+        description: Contenedores, volúmenes y redes
+        href: https://portainer.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-portainer-1"
+    - Dozzle:
+        icon: dozzle.png
+        description: Logs en tiempo real
+        href: https://logs.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-dozzle-1"
+    - Uptime Kuma:
+        icon: uptime-kuma.png
+        description: Monitorización de endpoints
+        href: https://status.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-uptime-kuma-1"
+    - pgAdmin:
+        icon: pgadmin.png
+        description: Administración de PostgreSQL
+        href: https://pgadmin.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-pgadmin-1"

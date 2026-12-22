@@ -1,0 +1,27 @@
+# Herramientas de gestión (profile "tools")
+portainer.{$DOMAIN} {
+	import common
+	reverse_proxy portainer:9000
+}
+
+logs.{$DOMAIN} {
+	import common
+	import admin_auth
+	reverse_proxy dozzle:8080
+}
+
+pgadmin.{$DOMAIN} {
+	import common
+	reverse_proxy pgadmin:80
+}
+
+redis.{$DOMAIN} {
+	import common
+	import admin_auth
+	reverse_proxy redis-commander:8081
+}
+
+status.{$DOMAIN} {
+	import common
+	reverse_proxy uptime-kuma:3001
+}

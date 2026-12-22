@@ -1,0 +1,4 @@
+# Docker vía socket-proxy de solo lectura (estado y estadísticas de contenedores)
+local:
+  host: socket-proxy
+  port: 2375

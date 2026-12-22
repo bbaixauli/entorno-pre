@@ -1,0 +1,8 @@
+# https://gethomepage.dev/configs/bookmarks/
+- Documentación:
+    - Repositorio:
+        - icon: github.png
+          href: https://github.com/bbaixauli/entorno-pre
+    - Proxy corporativo:
+        - icon: mdi-shield-key
+          href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/proxy-corporativo.md

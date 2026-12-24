@@ -96,6 +96,11 @@ loki.process "containers" {
   // Cada regla posterior prevalece sobre las anteriores (de genérica a
   // específica). Si ninguna encuentra nivel queda "unknown".
 
+  // Valor inicial vacío: garantiza que la clave existe para la normalización
+  stage.regex {
+    expression = `^(?P<level>)`
+  }
+
   // a) Palabra de nivel en mayúsculas al principio (Java, Python, texto)
   stage.regex {
     expression = `^[^\n]{0,120}?\b(?P<level>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|SEVERE|PANIC)\b`
@@ -146,7 +151,7 @@ loki.process "containers" {
   // Normalización a debug | info | warn | error | fatal | unknown
   stage.template {
     source   = "level"
-    template = `{{ $l := ToLower .Value }}{{ if regexMatch "^(trace|debug[0-9]?|dbg|verbose|fine|finer|finest|[.-])$" $l }}debug{{ else if regexMatch "^(info|information|informational|notice|log|detail|hint|statement|context|query|location|[*])$" $l }}info{{ else if regexMatch "^(warn|warning|found|#)$" $l }}warn{{ else if regexMatch "^(error|err|eror)$" $l }}error{{ else if regexMatch "^(fatal|panic|critical|crit|severe|emerg|emergency|alert)$" $l }}fatal{{ else }}unknown{{ end }}`
+    template = `{{ $l := ToLower (toString .Value) }}{{ if regexMatch "^(trace|debug[0-9]?|dbg|verbose|fine|finer|finest|[.-])$" $l }}debug{{ else if regexMatch "^(info|information|informational|notice|log|detail|hint|statement|context|query|location|[*])$" $l }}info{{ else if regexMatch "^(warn|warning|found|#)$" $l }}warn{{ else if regexMatch "^(error|err|eror)$" $l }}error{{ else if regexMatch "^(fatal|panic|critical|crit|severe|emerg|emergency|alert)$" $l }}fatal{{ else }}unknown{{ end }}`
   }
 
   stage.labels {

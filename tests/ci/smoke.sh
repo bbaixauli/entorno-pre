@@ -81,8 +81,16 @@ check "postgres: nivel info detectado" retry 6 10 has_logs 'sum(count_over_time(
 compose exec -T postgres psql -U "$(env_get POSTGRES_ADMIN_USER postgres)" -c 'SELECT 1/0' >/dev/null 2>&1
 check "postgres: nivel error detectado" retry 12 10 has_logs 'sum(count_over_time({service="postgres", level="error"}[15m]))'
 check "redis: nivel info detectado" retry 6 10 has_logs 'sum(count_over_time({service="redis", level="info"}[15m]))'
-check "todas las líneas de infra tienen level" bash -c '[ "$1" = 0 ]' _ \
-  "$(loki_n 'sum(count_over_time({compose_project="infra", level=""}[15m]))')"
+no_level_ok() {
+  local n; n="$(loki_n 'sum(count_over_time({compose_project="infra", level=""}[15m]))')"
+  [[ "$n" == 0 ]] && return 0
+  echo "$n líneas sin level; ejemplos:"
+  https -u "$GRAFANA_AUTH" -G "https://grafana.${D}/api/datasources/proxy/uid/loki/loki/api/v1/query_range" \
+    --data-urlencode 'query={compose_project="infra", level=""}' --data-urlencode limit=10 --data-urlencode since=15m |
+    jq -r '.data.result[] | "\(.stream.service): \(.values[0][1][0:200])"'
+  return 1
+}
+check "todas las líneas de infra tienen level" no_level_ok
 
 # Traza de pila: con logging.multiline=true llega como una sola entrada
 docker run -d --rm --name ci-multiline --network none \
@@ -110,7 +118,11 @@ check "log OTLP con compose_project, service y level" retry 12 10 has_logs \
 otlp_metric_ok() { [[ "$(prom_q 'count({compose_project="ci-ns", service="ci-otlp-ns"})')" -ge 1 ]]; }
 check "métrica OTLP con compose_project y service" retry 12 10 otlp_metric_ok
 
-infra_targets_ok() { [[ "$(prom_q 'count(up{compose_project="infra", service!=""})')" -ge 11 ]]; }
+# 10 objetivos estáticos (cAdvisor recibe compose_project por contenedor)
+infra_targets_ok() {
+  local n; n="$(prom_q 'count(up{compose_project="infra", service!=""})')"
+  [[ "$n" -ge 10 ]] || { echo "objetivos con compose_project=infra: $n (esperado >= 10)"; return 1; }
+}
 check "objetivos de infra con compose_project y service" infra_targets_ok
 cadvisor_ok() { [[ "$(prom_q 'count(container_memory_working_set_bytes{compose_project="infra", service="postgres"})')" -ge 1 ]]; }
 check "cAdvisor: compose_project y service por contenedor" retry 6 10 cadvisor_ok

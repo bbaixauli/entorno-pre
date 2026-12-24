@@ -17,8 +17,8 @@ a los contenedores.
 │   ├── corporate/            # CAs corporativas (no versionadas)
 │   ├── local/                # CA local root.{crt,key} (generada, no versionada)
 │   └── generated/            # ca-bundle.pem (generado)
-├── scripts/                  # init-env, certs, trust-ca, new-project, backup, fetch-dashboards
-├── projects/                 # <proyecto>.env con credenciales (no versionado)
+├── scripts/                  # init-env, certs, trust-ca, new-project, remove-project, backup, fetch-dashboards, check-loki-rules
+├── projects/                 # <proyecto>.env con credenciales y bajas (no versionado)
 ├── backups/                  # salida de make backup (no versionado)
 ├── docker/corp-ca/           # instalar CAs en builds de imágenes propias
 ├── examples/project/         # compose de ejemplo de un proyecto
@@ -41,12 +41,13 @@ a los contenedores.
 | `make ps` / `make logs [S=...]` | Estado / logs en vivo |
 | `make pull` | Descarga las imágenes de las versiones fijadas |
 | `make config` / `make validate` | Muestra la configuración final de Compose / la valida |
-| `make new-project NAME=miapp` | Alta de un proyecto ([new-project.sh](#new-projectsh)) |
+| `make new-project NAME=miapp [ARGS=...]` | Alta de un proyecto ([new-project.sh](#new-projectsh)) |
+| `make remove-project NAME=miapp` | Retira la configuración de un proyecto sin borrar datos ([remove-project.sh](#remove-projectsh)) |
 | `make backup` | Copia de seguridad ([backup.sh](#backupsh)) |
 | `make trust-ca` | Instrucciones para confiar en la CA local |
 | `make caddy-validate` / `caddy-reload` | Valida el Caddyfile / lo recarga sin cortes |
 | `make prom-check` / `prom-reload` | `promtool check` / recarga de Prometheus |
-| `make rules-check` | Valida las reglas de Prometheus y ejecuta sus pruebas unitarias (`promtool`) |
+| `make rules-check` | Valida las reglas de Prometheus (`promtool`, con pruebas unitarias) y las de Loki ([check-loki-rules.sh](#check-loki-rulessh)), incluidas las de los proyectos |
 | `make am-check` / `am-reload` | Genera la configuración de Alertmanager desde la plantilla y la valida con `amtool` / además la recarga. Los cambios de canales en `.env` requieren `make up S=alertmanager` |
 | `make dashboards` | Descarga dashboards de la comunidad (grafana.com o URLs) |
 
@@ -92,7 +93,8 @@ Arch, macOS, Windows) y en Firefox/NSS.
 
 ### new-project.sh
 ```bash
-scripts/new-project.sh <proyecto> [--no-db] [--no-redis] [--no-s3] [--no-keycloak]
+scripts/new-project.sh <proyecto> [--no-db] [--no-redis] [--no-s3] [--no-keycloak] [--no-observability]
+                       [--alerts-teams <url>] [--alerts-email <destinos>] [--alerts-severities <regex>]
 ```
 | Recurso | Qué crea |
 |---|---|
@@ -100,9 +102,14 @@ scripts/new-project.sh <proyecto> [--no-db] [--no-redis] [--no-s3] [--no-keycloa
 | Redis | Usuario ACL `<proyecto>` limitado a `<proyecto>:*`, persistido con `ACL SAVE` |
 | RustFS | Bucket `<proyecto>`, política `project-<proyecto>` y usuario `<proyecto>-xxxx` |
 | Keycloak | Realm `<proyecto>` (SMTP de Mailpit) y cliente confidencial `<proyecto>` (PKCE) |
+| Observabilidad | `config/prometheus/rules/project-<proyecto>.yml` (`ProjectHttp5xx`), `config/loki/rules/fake/project-<proyecto>.yml` (`ProjectFatalLog`) y la plantilla `config/prometheus/scrape.d/project-<proyecto>.yml`; los valida y recarga Prometheus |
+| Avisos (opcional) | Con `--alerts-teams`/`--alerts-email`: `config/alertmanager/projects/<proyecto>.routes.yml` y `.receivers.yml`; regenera y recarga Alertmanager |
 
 - Es **idempotente**: si `projects/<proyecto>.env` existe, reutiliza sus
-  credenciales y repara lo que falte.
+  credenciales y repara lo que falte. Las reglas ya generadas no se
+  sobrescriben; los avisos se regeneran solo si se pasan opciones `--alerts-*`.
+- Si algo generado no fuese válido, lo mueve a `projects/<proyecto>.*.invalido.yml`
+  para no romper la carga del resto de reglas.
 - El nombre debe cumplir `^[a-z][a-z0-9-]{2,30}$`.
 - Resultado: `projects/<proyecto>.env` (modo 600) con `DATABASE_URL`,
   `REDIS_URL`, `S3_*`, `OIDC_*`, `SMTP_*`, `CLAMAV_*` y `OTEL_*`. Ver
@@ -110,6 +117,22 @@ scripts/new-project.sh <proyecto> [--no-db] [--no-redis] [--no-s3] [--no-keycloa
 - Para añadir otro recurso por proyecto (por ejemplo, una cola), añade una
   sección `--- Recurso ---` con su opción `--no-x` y sus variables en el
   fichero de salida.
+
+### remove-project.sh
+```bash
+scripts/remove-project.sh <proyecto>      # make remove-project NAME=<proyecto>
+```
+Mueve a `projects/<proyecto>.baja-<fecha>/` las reglas, objetivos de scrape,
+avisos y vhost de Caddy del proyecto, y recarga Prometheus, Alertmanager y
+Caddy. No borra datos (ver [proyectos.md](proyectos.md#5-baja-de-un-proyecto)).
+
+### check-loki-rules.sh
+```bash
+scripts/check-loki-rules.sh [ficheros...]   # por defecto config/loki/rules/fake/*.yml
+```
+Ejecuta cada expresión LogQL de las reglas contra Loki (en marcha) para
+detectar errores antes de que el *ruler* las cargue: un fichero con errores
+impide que Loki cargue todas las reglas. Lo usa `make rules-check`.
 
 ### backup.sh
 ```bash

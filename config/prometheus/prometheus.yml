@@ -30,7 +30,10 @@ rule_files:
 # Scrapes opcionales activados al arrancar (config/prometheus/entrypoint.sh):
 # Uptime Kuma si hay UPTIME_KUMA_API_KEY
 scrape_config_files:
+  # Opcionales activados por entrypoint.sh (Uptime Kuma)
   - /tmp/scrape.d/*.yml
+  # Objetivos de los proyectos que Alloy no descubre (new-project.sh)
+  - /etc/prometheus/scrape.d/*.yml
 
 scrape_configs:
   # Todos los objetivos de la infraestructura llevan compose_project=infra y

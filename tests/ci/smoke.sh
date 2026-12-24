@@ -258,7 +258,10 @@ check "postgres-exporter autenticado" bash -c "[ \"\$1\" = 1 ]" _ "$(prom_q 'pg_
 
 # --------------------------------------------------------------------------------
 step "Alta de proyecto (new-project.sh)"
-check "new-project.sh demo" scripts/new-project.sh demo
+# Con avisos propios: Teams al receptor de prueba y correo por el SMTP
+# corporativo (en la CI, Mailpit)
+check "new-project.sh demo" scripts/new-project.sh demo \
+  --alerts-teams http://ci-receiver:8080/teams-demo --alerts-email equipo-demo@corp.ci
 P="projects/demo.env"
 pv() { grep -E "^$1=" "$P" | cut -d= -f2-; }
 if [[ -f "$P" ]]; then
@@ -279,7 +282,55 @@ if [[ -f "$P" ]]; then
   before="$(grep -v '^#' "$P")"
   check "new-project.sh es idempotente" scripts/new-project.sh demo
   check "credenciales reutilizadas" bash -c '[ "$1" = "$(grep -v "^#" "$2")" ]' _ "$before" "$P"
+  check "avisos del proyecto conservados al repetir el alta" test -s config/alertmanager/projects/demo.receivers.yml
 fi
+
+# Observabilidad del proyecto: reglas generadas, cargadas y avisos enrutados
+check "reglas de Prometheus del proyecto generadas" test -s config/prometheus/rules/project-demo.yml
+check "reglas de Loki del proyecto generadas"       test -s config/loki/rules/fake/project-demo.yml
+check "objetivos de scrape del proyecto (plantilla)" test -s config/prometheus/scrape.d/project-demo.yml
+prom_group() {
+  https -u "$BASIC_AUTH" "https://prometheus.${D}/api/v1/rules" | jq -e --arg g "$1" 'any(.data.groups[]; .name == $g)' >/dev/null ||
+    { echo "Prometheus no tiene el grupo $1"; return 1; }
+}
+loki_group() {
+  https -u "$GRAFANA_AUTH" "https://grafana.${D}/api/datasources/proxy/uid/loki/prometheus/api/v1/rules" |
+    jq -e --arg g "$1" 'any(.data.groups[]; .name == $g)' >/dev/null || { echo "Loki no tiene el grupo $1"; return 1; }
+}
+check "prometheus: reglas del proyecto cargadas" retry 6 10 prom_group proyecto-demo
+check "loki: reglas del proyecto cargadas"       retry 12 10 loki_group proyecto-demo
+check "alertmanager: ruta y receptor del proyecto" bash -c \
+  "curl -sS --cacert '$CA' --resolve 'alertmanager.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://alertmanager.${D}/api/v2/status | jq -r .config.original | grep -q 'receiver: proyecto-demo'"
+check "promtool: reglas válidas (incluidas las del proyecto)" compose exec -T prometheus \
+  sh -c 'promtool check rules /etc/prometheus/rules/*.yml && promtool test rules /etc/prometheus/tests/*.yml'
+check "check-loki-rules.sh (incluidas las del proyecto)" scripts/check-loki-rules.sh
+
+# Regla de prueba del proyecto (for: 0): el aviso va a su correo y a su Teams
+cat > config/prometheus/rules/project-demo-ci.yml <<'YAML'
+groups:
+  - name: proyecto-demo-ci
+    rules:
+      - alert: DemoCITest
+        expr: vector(1)
+        labels: {severity: warning, compose_project: demo, service: web}
+        annotations: {summary: "Aviso de prueba del proyecto demo"}
+YAML
+compose exec -T prometheus wget -q -Y off -O /dev/null --post-data='' http://127.0.0.1:9090/-/reload
+check "aviso del proyecto en su correo (compose_project=demo)" retry 30 10 \
+  mail_ge 'subject:DemoCITest to:equipo-demo@corp.ci' 1
+check "aviso del proyecto en Mailpit con compose_project" bash -c \
+  'grep -q "Proyecto: demo" <<<"$1"' _ "$(https -u "$BASIC_AUTH" "https://mail.${D}/api/v1/message/$(https -u "$BASIC_AUTH" -G "https://mail.${D}/api/v1/search" --data-urlencode 'query=subject:DemoCITest to:equipo-demo@corp.ci' | jq -r '.messages[0].ID')" | jq -r .Text)"
+check "aviso del proyecto en su canal de Teams" retry 6 10 bash -c \
+  'docker logs ci-receiver 2>&1 | grep -q "^/teams-demo .*DemoCITest"'
+rm -f config/prometheus/rules/project-demo-ci.yml
+
+# Baja: la configuración se retira (los datos se conservan)
+check "remove-project.sh demo" scripts/remove-project.sh demo
+check "reglas y avisos del proyecto retirados" bash -c \
+  '! ls config/prometheus/rules/project-demo.yml config/loki/rules/fake/project-demo.yml config/alertmanager/projects/demo.* 2>/dev/null | grep -q .'
+no_prom_group() { ! prom_group "$1" >/dev/null; }
+check "prometheus: reglas del proyecto descargadas" retry 6 5 no_prom_group proyecto-demo
+check "configuración guardada en projects/demo.baja-*" bash -c 'ls -d projects/demo.baja-* >/dev/null'
 
 # --------------------------------------------------------------------------------
 step "Alertas: reglas, canales y entrega"

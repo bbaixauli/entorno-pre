@@ -10,7 +10,8 @@
 #   ALERTS_EMAIL_TO            correo corporativo (+ ALERTS_EMAIL_*)
 #   ALERTS_WEBHOOK_URL         webhook genérico
 #   ALERTS_HEARTBEAT_URL       destino de la alerta Watchdog (heartbeat externo)
-# Rutas y receptores de proyectos: PROJECTS_DIR/*.routes.yml y *.receivers.yml
+# Rutas y receptores de proyectos (new-project.sh --alerts-*):
+#   PROJECTS_DIR/*.routes.yml y *.receivers.yml; pueden usar ${ALERTS_EMAIL_*}
 set -eu
 
 SRC=/etc/alertmanager/alertmanager.tmpl.yml
@@ -26,11 +27,13 @@ enabled=" "
 if [ -n "${ALERTS_TEAMS_WEBHOOK_URL:-}" ]; then
   secret teams-url "$ALERTS_TEAMS_WEBHOOK_URL"; enabled="${enabled}teams "
 fi
+# La contraseña SMTP también la usan los receptores de correo de los proyectos
+if [ -n "${ALERTS_EMAIL_USERNAME:-}" ]; then
+  secret smtp-password "${ALERTS_EMAIL_PASSWORD:-}"
+fi
 if [ -n "${ALERTS_EMAIL_TO:-}" ]; then
   enabled="${enabled}email "
-  if [ -n "${ALERTS_EMAIL_USERNAME:-}" ]; then
-    secret smtp-password "${ALERTS_EMAIL_PASSWORD:-}"; enabled="${enabled}emailauth "
-  fi
+  [ -n "${ALERTS_EMAIL_USERNAME:-}" ] && enabled="${enabled}emailauth "
 fi
 if [ -n "${ALERTS_WEBHOOK_URL:-}" ]; then
   secret webhook-url "$ALERTS_WEBHOOK_URL"; enabled="${enabled}webhook "

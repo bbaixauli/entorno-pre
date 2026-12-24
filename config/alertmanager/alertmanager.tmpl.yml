@@ -44,7 +44,7 @@ route:
       receiver: "null"
 # <<< !heartbeat
 # >>> projects
-    # Rutas por proyecto (projects/alertmanager/*.routes.yml)
+    # Rutas por proyecto (config/alertmanager/projects/*.routes.yml)
     __PROJECT_ROUTES__
 # <<< projects
 # >>> teams
@@ -135,6 +135,10 @@ inhibit_rules:
   - source_matchers: [severity="critical"]
     target_matchers: [severity="warning"]
     equal: [alertname, compose_project, service, instance]
+  # La regla del proyecto sobre su vhost sustituye a la general de Caddy
+  - source_matchers: [alertname="ProjectHttp5xx"]
+    target_matchers: [alertname="CaddyHigh5xxRate"]
+    equal: [host]
   # Si el objetivo no responde, no avisar además de sus síntomas
   - source_matchers: [alertname="TargetDown"]
     target_matchers: [severity="warning"]

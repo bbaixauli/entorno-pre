@@ -22,7 +22,7 @@ No hay UI propia ni acceso desde los proyectos: envían a través de Alloy.
 | Fichero / variable | Uso |
 |---|---|
 | `config/loki/loki.yml` | Modo monolítico, almacenamiento en disco, esquema v13 TSDB, retención con el *compactor* |
-| `config/loki/rules/fake/*.yml` | Reglas del *ruler* (alertas y reglas de registro sobre logs) |
+| `config/loki/rules/fake/*.yml` | Reglas del *ruler* (alertas y reglas de registro sobre logs); `project-*.yml` son las de cada proyecto (`new-project.sh`, fuera de git) |
 | `LOKI_RETENTION_PERIOD` | 30d (`-config.expand-env=true`) |
 | `LOKI_MEMORY_LIMIT` | 1G |
 
@@ -105,7 +105,11 @@ groups:
           runbook_url: "https://wiki.miempresa.com/miapp/pagos"
 ```
 Agrupa siempre `by (compose_project, service)` para que la alerta se enrute por
-proyecto y lleve el enlace a sus logs. Para comprobar que Loki la ha cargado:
+proyecto y lleve el enlace a sus logs. Loki solo lee las reglas de un
+directorio (ignora los subdirectorios), así que las de los proyectos conviven
+con las del entorno como `project-<proyecto>.yml`. Un fichero con errores
+impide que Loki cargue **todas** las reglas: valida antes con
+`make rules-check`. Para comprobar que Loki la ha cargado:
 *Alerting → Alert rules* en Grafana (datasource Loki) o
 `curl http://loki:3100/prometheus/api/v1/rules` desde la red interna.
 

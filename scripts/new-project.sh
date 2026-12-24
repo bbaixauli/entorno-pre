@@ -4,28 +4,41 @@
 #   - Redis: usuario ACL restringido a las claves/canales <proyecto>:*
 #   - RustFS: bucket <proyecto> y usuario con política limitada a ese bucket
 #   - Keycloak: realm <proyecto> con un cliente confidencial <proyecto>
+#   - Observabilidad: reglas de alerta propias (Prometheus y Loki), fichero de
+#     objetivos de scrape y, opcionalmente, receptor de avisos del proyecto
 # Las credenciales se guardan en projects/<proyecto>.env (ignorado por git).
-# Es idempotente: si el fichero ya existe se reutilizan sus credenciales.
+# Es idempotente: si el fichero ya existe se reutilizan sus credenciales, y las
+# reglas ya generadas no se sobrescriben.
 #
-# Uso: scripts/new-project.sh <proyecto> [--no-db] [--no-redis] [--no-s3] [--no-keycloak]
+# Uso: scripts/new-project.sh <proyecto> [opciones]
+#   --no-db --no-redis --no-s3 --no-keycloak --no-observability
+#   --alerts-teams <url>          avisos del proyecto a su canal de Teams (Workflows)
+#   --alerts-email <destinos>     avisos del proyecto por correo (SMTP corporativo de .env)
+#   --alerts-severities <regex>   severidades de esos avisos (por defecto critical|warning)
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 name="${1:-}"; shift || true
 [[ -n "$name" ]] || usage
 [[ "$name" =~ ^[a-z][a-z0-9-]{2,30}$ ]] ||
   die "Nombre no válido: usa minúsculas, números y guiones (3-31 caracteres, empezando por letra)"
 
-do_db=true do_redis=true do_s3=true do_kc=true
-for arg in "$@"; do
-  case "$arg" in
+do_db=true do_redis=true do_s3=true do_kc=true do_obs=true
+alerts_teams="" alerts_email="" alerts_sev="critical|warning"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --no-db) do_db=false ;;
     --no-redis) do_redis=false ;;
     --no-s3) do_s3=false ;;
     --no-keycloak) do_kc=false ;;
+    --no-observability) do_obs=false ;;
+    --alerts-teams) alerts_teams="${2:?falta la URL}"; shift ;;
+    --alerts-email) alerts_email="${2:?faltan los destinatarios}"; shift ;;
+    --alerts-severities) alerts_sev="${2:?faltan las severidades}"; shift ;;
     *) usage ;;
   esac
+  shift
 done
 
 [[ -f "$ENV_FILE" ]] || die "No existe .env: ejecuta make init"
@@ -145,6 +158,204 @@ if [[ -z "$(kcadm get clients -r "$NAME" -q clientId="$NAME" --fields id --forma
 fi
 KC
   ok "Keycloak listo"
+fi
+
+# --- Observabilidad ---------------------------------------------------------------
+if $do_obs; then
+  info "Observabilidad: reglas, objetivos y avisos de ${name}"
+  # Rutas relativas a la raíz del entorno (siempre bajo config/)
+  prom_rules="config/prometheus/rules/project-${name}.yml"
+  loki_rules="config/loki/rules/fake/project-${name}.yml"
+  scrape="config/prometheus/scrape.d/project-${name}.yml"
+  am_routes="config/alertmanager/projects/${name}.routes.yml"
+  am_receivers="config/alertmanager/projects/${name}.receivers.yml"
+  dom_re="${domain//./\\\\.}"     # pre.localhost -> pre\\.localhost (regex dentro de PromQL)
+  runbook="https://github.com/bbaixauli/entorno-pre/blob/main/docs/proyectos.md#4-observabilidad-del-proyecto"
+  cd "$ROOT_DIR" || die "No se puede entrar en $ROOT_DIR"
+
+  # write_new <fichero>: escribe la entrada estándar solo si el fichero no existe
+  write_new() {
+    if [[ -f "$1" ]]; then cat >/dev/null; info "Se conserva $1"; return 1; fi
+    (umask 022; cat >"$1"); ok "Creado $1"
+  }
+
+  prom_new=false loki_new=false
+  write_new "$prom_rules" <<YAML && prom_new=true
+# Reglas de alerta del proyecto ${name} (generadas por scripts/new-project.sh).
+# Edítalas libremente: new-project.sh no sobrescribe este fichero.
+#
+# Las reglas generales del entorno ya cubren a todos los proyectos, con su
+# etiqueta compose_project: objetivos caídos (TargetDown), sondas
+# (EndpointDown), reinicios, OOM y memoria de contenedores, picos de errores y
+# falta de memoria en los logs. Aquí van las propias del proyecto.
+# Validar y aplicar: make rules-check && make prom-reload
+groups:
+  - name: proyecto-${name}
+    rules:
+      # Respuestas 5xx de su vhost en Caddy (https://${name}.${domain} y subdominios).
+      # Sustituye a la alerta general CaddyHigh5xxRate para estos hosts.
+      - alert: ProjectHttp5xx
+        expr: |
+          (
+            sum by (host) (rate(caddy_http_request_duration_seconds_count{host=~"(.+\\\\.)?${name}\\\\.${dom_re}", code=~"5.."}[5m]))
+              / sum by (host) (rate(caddy_http_request_duration_seconds_count{host=~"(.+\\\\.)?${name}\\\\.${dom_re}"}[5m]))
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          compose_project: ${name}
+        annotations:
+          summary: "{{ \$labels.host }}: más del 5 % de respuestas 5xx"
+          description: "Valor actual: {{ \$value | humanizePercentage }}. Revisa los logs del proyecto."
+          runbook_url: "${runbook}"
+          dashboard: entorno-pre-logs
+
+      # Ejemplo: latencia p95 de la API por encima de 1 s (requiere sus métricas)
+      # - alert: ProjectApiLenta
+      #   expr: |
+      #     histogram_quantile(0.95, sum by (le, compose_project, service) (
+      #       rate(http_server_requests_seconds_bucket{compose_project="${name}"}[5m]))) > 1
+      #   for: 10m
+      #   labels:
+      #     severity: warning
+      #   annotations:
+      #     summary: "{{ \$labels.service }}: p95 de {{ \$value | humanizeDuration }}"
+YAML
+
+  write_new "$loki_rules" <<YAML && loki_new=true
+# Reglas sobre los logs del proyecto ${name} (ruler de Loki), generadas por
+# scripts/new-project.sh. Edítalas libremente: no se sobrescriben.
+# Un error en este fichero impide que Loki cargue TODAS las reglas: valida con
+# make rules-check (Loki lo recarga solo en un minuto).
+groups:
+  - name: proyecto-${name}
+    interval: 1m
+    rules:
+      # Cualquier línea de nivel fatal (contenedores y OTLP)
+      - alert: ProjectFatalLog
+        expr: sum by (compose_project, service) (count_over_time({compose_project="${name}"} | level="fatal" [5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ \$labels.compose_project }}/{{ \$labels.service }} ha registrado un error fatal"
+          description: "{{ \$value }} línea(s) de nivel fatal en los últimos 5 minutos."
+          runbook_url: "${runbook}"
+          dashboard: entorno-pre-logs
+
+      # Ejemplo: pico de errores con un umbral propio (la regla general
+      # LogErrorRateHigh avisa a partir de 50 errores en 5 minutos)
+      # - alert: ProjectErroresEnLogs
+      #   expr: sum by (compose_project, service) (count_over_time({compose_project="${name}"} | level="error" [5m])) > 10
+      #   for: 5m
+      #   labels:
+      #     severity: warning
+      #   annotations:
+      #     summary: "{{ \$labels.service }}: {{ \$value }} errores en 5 minutos"
+YAML
+
+  write_new "$scrape" <<YAML || true
+# Objetivos de scrape del proyecto ${name} que Alloy no puede descubrir por
+# labels (servicios fuera de Docker u otras máquinas). Prometheus está en la
+# red infra-backend: el destino debe ser accesible desde ella.
+# Aplicar: make prom-reload
+scrape_configs: []
+# scrape_configs:
+#   - job_name: ${name}-externo
+#     static_configs:
+#       - targets: ["host.docker.internal:9100"]
+#         labels:
+#           compose_project: ${name}
+#           service: externo
+YAML
+
+  # Receptor de avisos propio (opcional): se regenera cada vez que se pasan
+  # opciones --alerts-*; sin ellas se conserva el que hubiera
+  am_changed=false
+  if [[ -n "${alerts_teams}${alerts_email}" ]]; then
+    mkdir -p config/alertmanager/projects
+    cat >"$am_routes" <<YAML
+# Ruta de los avisos de ${name} (new-project.sh). Siguen llegando también a
+# Mailpit y a los canales generales (continue: true).
+- matchers: ['compose_project="${name}"', 'severity=~"${alerts_sev}"']
+  receiver: proyecto-${name}
+  continue: true
+YAML
+    {
+      echo "# Receptor de avisos de ${name} (new-project.sh). No se versiona."
+      echo "- name: proyecto-${name}"
+      if [[ -n "$alerts_teams" ]]; then
+        cat <<YAML
+  msteamsv2_configs:
+    - webhook_url: "${alerts_teams}"
+      send_resolved: true
+      title: '{{ template "infra.titulo" . }}'
+      text: '{{ template "infra.teams.texto" . }}'
+      http_config:
+        proxy_from_environment: true
+YAML
+      fi
+      if [[ -n "$alerts_email" ]]; then
+        # ${ALERTS_EMAIL_*} los sustituye el entrypoint de Alertmanager
+        cat <<YAML
+  email_configs:
+    - to: "${alerts_email}"
+      from: "\${ALERTS_EMAIL_FROM}"
+      smarthost: "\${ALERTS_EMAIL_SMARTHOST}"
+      require_tls: \${ALERTS_EMAIL_REQUIRE_TLS}
+YAML
+        if [[ -n "$(env_get ALERTS_EMAIL_USERNAME)" ]]; then
+          cat <<'YAML'
+      auth_username: "${ALERTS_EMAIL_USERNAME}"
+      auth_password_file: /tmp/alertmanager/smtp-password
+YAML
+        fi
+        cat <<'YAML'
+      send_resolved: true
+      headers:
+        Subject: '{{ template "infra.titulo" . }}'
+      html: ""
+      text: '{{ template "infra.texto" . }}'
+YAML
+      fi
+    } >"$am_receivers"
+    # Lo lee el usuario sin privilegios de Alertmanager (puede contener la URL de Teams)
+    chmod 644 "$am_routes" "$am_receivers"
+    am_changed=true
+    ok "Avisos de ${name} -> ${alerts_teams:+Teams }${alerts_email:+correo (${alerts_email}) }[${alerts_sev}]"
+  fi
+
+  # Aplicar en los servicios que estén en marcha. Si algo generado no fuese
+  # válido se retira, para no romper la carga del resto de reglas.
+  if $prom_new && running prometheus; then
+    if compose exec -T prometheus promtool check rules "/etc/prometheus/rules/project-${name}.yml" >/dev/null &&
+       compose exec -T prometheus wget -q -Y off -O /dev/null --post-data='' http://127.0.0.1:9090/-/reload; then
+      ok "Prometheus recargado"
+    else
+      mv -f "$prom_rules" "projects/${name}.prometheus-rules.invalido.yml"
+      die "Las reglas generadas de Prometheus no son válidas: movidas a projects/${name}.prometheus-rules.invalido.yml"
+    fi
+  fi
+  if $loki_new && running loki && running prometheus; then
+    if scripts/check-loki-rules.sh "$loki_rules" >/dev/null; then
+      ok "Reglas de Loki válidas (Loki las carga en un minuto)"
+    else
+      # Loki carga cualquier fichero de su directorio: se saca de él
+      mv -f "$loki_rules" "projects/${name}.loki-rules.invalido.yml"
+      die "Las reglas generadas de Loki no son válidas: movidas a projects/${name}.loki-rules.invalido.yml"
+    fi
+  fi
+  if $am_changed && running alertmanager; then
+    if compose exec -T alertmanager sh /etc/alertmanager/entrypoint.sh render >/dev/null &&
+       compose exec -T alertmanager amtool check-config /tmp/alertmanager/alertmanager.yml >/dev/null &&
+       compose exec -T alertmanager wget -q -Y off -O /dev/null --post-data='' http://127.0.0.1:9093/-/reload; then
+      ok "Alertmanager recargado"
+    else
+      mv -f "$am_routes" "projects/${name}.routes.invalido.yml"
+      mv -f "$am_receivers" "projects/${name}.receivers.invalido.yml"
+      compose exec -T alertmanager sh /etc/alertmanager/entrypoint.sh render >/dev/null || true
+      die "La configuración de avisos de ${name} no es válida: movida a projects/${name}.*.invalido.yml"
+    fi
+  fi
 fi
 
 # --- Fichero de credenciales -----------------------------------------------------

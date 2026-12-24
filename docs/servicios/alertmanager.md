@@ -131,22 +131,31 @@ La URL de Grafana se deduce de la de Alertmanager (`alertmanager.` →
 `grafana.`). Los correos son de texto plano.
 
 ### Rutas y receptores de proyectos
-El script inserta los fragmentos `*.routes.yml` y `*.receivers.yml` del
-directorio `ALERTMANAGER_PROJECTS_DIR` (por defecto
-`/etc/alertmanager/projects`) delante de las rutas generales. Un fragmento de
-rutas es una lista de rutas y uno de receptores, una lista de receptores:
+`scripts/new-project.sh miapp --alerts-teams <url> --alerts-email <destinos>`
+genera `config/alertmanager/projects/miapp.routes.yml` y `miapp.receivers.yml`
+(fuera de git) y recarga Alertmanager. El script de arranque los inserta
+delante de las rutas generales (directorio `ALERTMANAGER_PROJECTS_DIR`, por
+defecto `/etc/alertmanager/projects`). Se pueden escribir a mano con el mismo
+formato: un fragmento de rutas es una lista de rutas y uno de receptores, una
+lista de receptores; pueden usar `${ALERTS_EMAIL_*}`.
 ```yaml
 # miapp.routes.yml
-- matchers: [compose_project="miapp"]
-  receiver: equipo-miapp
+- matchers: ['compose_project="miapp"', 'severity=~"critical|warning"']
+  receiver: proyecto-miapp
   continue: true          # sigue llegando también a Mailpit y a los canales generales
 ```
 ```yaml
 # miapp.receivers.yml
-- name: equipo-miapp
+- name: proyecto-miapp
   msteamsv2_configs:
-    - webhook_url: https://...    # no lo versiones: el repositorio es público
+    - webhook_url: "https://..."
+  email_configs:
+    - to: "equipo-miapp@miempresa.com"
+      smarthost: "${ALERTS_EMAIL_SMARTHOST}"
+      from: "${ALERTS_EMAIL_FROM}"
 ```
+Tras editarlos a mano: `make am-reload`. Ver [proyectos.md](../proyectos.md#avisos).
+
 Se ejecuta en modo de un solo nodo (`--cluster.listen-address=`), sale a
 Internet por el proxy corporativo y confía en el bundle de CAs (`extends: corp`).
 

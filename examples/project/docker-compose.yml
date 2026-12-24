@@ -2,9 +2,15 @@
 # Ejemplo de proyecto que usa el entorno PRE compartido.
 #
 #   1. Alta del proyecto:   make new-project NAME=miapp   (en entorno-pre)
+#      con avisos propios:  make new-project NAME=miapp ARGS="--alerts-email equipo@miempresa.com"
 #   2. Copia las credenciales: cp ../../projects/miapp.env .env.pre
 #   3. Vhost HTTPS:         config/caddy/projects/miapp.caddy (ver su README)
 #   4. Arranque:            docker compose up -d
+#
+# Observabilidad (docs/proyectos.md, sección 4): logs automáticos con las
+# etiquetas compose_project=miapp y service, métricas por labels, OTLP con
+# service.namespace=miapp, sondas por labels y reglas en
+# config/{prometheus,loki}/rules/.../project-miapp.yml del entorno.
 # =============================================================================
 name: miapp
 
@@ -29,7 +35,10 @@ services:
       prometheus.io/scrape: "true"
       prometheus.io/port: "8080"
       prometheus.io/path: /metrics
+      # Sonda de disponibilidad (blackbox-exporter): alerta EndpointDown si falla
+      probe.http: "https://miapp.pre.localhost/health"
       # Los logs se recogen automáticamente (logging=false para excluirlo).
+      # Escríbelos en JSON con un campo level, o con el nivel al principio.
       # Trazas de pila de varias líneas agrupadas en una sola entrada:
       logging.multiline: "true"
     networks:
@@ -41,7 +50,9 @@ services:
     logging: *logging
     env_file: .env.pre
     environment:
-      # OTLP (OTEL_EXPORTER_OTLP_* y OTEL_RESOURCE_ATTRIBUTES vienen de .env.pre)
+      # OTLP: OTEL_EXPORTER_OTLP_* y OTEL_RESOURCE_ATTRIBUTES (service.namespace=miapp,
+      # que pasa a ser compose_project) vienen de .env.pre; el nombre del servicio
+      # pasa a ser la etiqueta service
       OTEL_SERVICE_NAME: worker
     # Si el worker llama a la URL pública de la app (callbacks, OIDC...), apúntala
     # a la IP fija de Caddy en infra-shared (CADDY_SHARED_IP)

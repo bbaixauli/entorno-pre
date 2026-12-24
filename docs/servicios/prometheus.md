@@ -29,6 +29,8 @@ Los proyectos **no** acceden directamente: envían a Alloy.
 | `config/prometheus/prometheus.yml` | Jobs de *scrape*, Alertmanager, `external_labels: {environment: pre}` |
 | `config/prometheus/rules/*.yml` | Reglas de alerta, un fichero por área |
 | `config/prometheus/tests/*.yml` | Pruebas unitarias de las reglas (`promtool test rules`) |
+| `config/prometheus/rules/project-*.yml` | Reglas de cada proyecto (`new-project.sh`, fuera de git) |
+| `config/prometheus/scrape.d/project-*.yml` | Objetivos de cada proyecto que Alloy no descubre (`scrape_config_files`, fuera de git) |
 | `config/prometheus/entrypoint.sh` | Activa los scrapes opcionales en `/tmp/scrape.d` antes de arrancar (`scrape_config_files`) |
 | `config/prometheus/optional/*.yml` | Jobs opcionales: `uptime-kuma.yml` si hay `UPTIME_KUMA_API_KEY` |
 | `PROMETHEUS_RETENTION_TIME` / `_SIZE` | 30d / 20GB: se aplica el primer límite que se alcance |

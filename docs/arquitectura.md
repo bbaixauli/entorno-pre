@@ -58,7 +58,7 @@ flowchart TB
 | Supervisión | `compose/monitoring.yml` | prometheus, alertmanager, mailpit, node-exporter, cadvisor, postgres-exporter, redis-exporter |
 | Observabilidad | `compose/observability.yml` | socket-proxy, loki, alloy, grafana |
 | Gestión (profile `tools`) | `compose/tools.yml` | homepage, portainer, dozzle, pgadmin, redis-commander, uptime-kuma |
-| Base reutilizable | `compose/common.yml` | `corp` / `corp-env` (no arrancan; se usan con `extends`) |
+| Base reutilizable | `compose/common.yml` | `base` (rotación de logs), `corp-env` y `corp` (proxy y CAs); no arrancan, se usan con `extends` |
 
 El `docker-compose.yml` raíz solo contiene `include:` de esos ficheros y la
 definición de las redes. Todos los ficheros comparten el `.env` de la raíz.
@@ -113,8 +113,20 @@ flowchart LR
 ```
 
 Alloy descubre todos los contenedores del host y envía su salida a Loki con
-las etiquetas `container`, `compose_project`, `service`, `stream` y
-`environment`. Un contenedor con la label `logging=false` se excluye.
+las etiquetas `container`, `compose_project`, `service`, `stream`,
+`environment` y `level` (nivel normalizado: `debug`, `info`, `warn`, `error`,
+`fatal` o `unknown`). Un contenedor con la label `logging=false` se excluye, y
+con `logging.multiline=true` sus trazas de pila se agrupan en una entrada.
+
+**Etiquetas comunes.** `compose_project` y `service` identifican el origen de
+todos los datos: logs y métricas de contenedores (labels de Docker), objetivos
+de la infraestructura en Prometheus (`compose_project="infra"`), métricas de
+cAdvisor por contenedor y datos OTLP (Alloy las rellena desde
+`service.namespace` y `service.name`). Así se filtra y se alerta por proyecto
+y servicio con independencia del origen.
+
+Los logs locales de Docker rotan (`LOG_MAX_SIZE`, `LOG_MAX_FILE`, servicio base
+`base` de `compose/common.yml`): el histórico está en Loki.
 
 ### 3.3 Métricas y alertas
 
@@ -230,8 +242,8 @@ variables `*_MEMORY_LIMIT`.
    services:
      miservicio:
        image: vendor/miservicio:${MISERVICIO_VERSION:?}
-       extends:                    # si sale a Internet o llama a https://*.DOMAIN
-         file: common.yml
+       extends:                    # corp si sale a Internet o llama a https://*.DOMAIN;
+         file: common.yml          # base en otro caso (rotación de logs)
          service: corp
        restart: unless-stopped
        environment:

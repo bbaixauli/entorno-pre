@@ -43,7 +43,16 @@ limits_config:
   max_query_series: 5000
   # OTLP (/otlp/v1/logs): los atributos de recurso estándar (service.name,
   # service.namespace, deployment.environment...) se indexan por defecto; el
-  # resto va a structured metadata.
+  # resto va a structured metadata (incluido el atributo de log "level" que
+  # añade Alloy). compose_project y service (también de Alloy) se indexan como
+  # en los logs de contenedores.
+  otlp_config:
+    resource_attributes:
+      attributes_config:
+        - action: index_label
+          attributes:
+            - compose_project
+            - service
 
 compactor:
   working_directory: /loki/compactor

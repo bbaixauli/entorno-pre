@@ -8,9 +8,17 @@
 # =============================================================================
 name: miapp
 
+# Rotación de los logs locales (el histórico está en Loki)
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   web:
     image: ghcr.io/miempresa/miapp:latest
+    logging: *logging
     # Credenciales generadas por new-project.sh (DATABASE_URL, REDIS_URL, S3_*, OIDC_*...)
     env_file: .env.pre
     environment:
@@ -21,14 +29,20 @@ services:
       prometheus.io/scrape: "true"
       prometheus.io/port: "8080"
       prometheus.io/path: /metrics
-      # Los logs se recogen automáticamente (logging=false para excluirlo)
+      # Los logs se recogen automáticamente (logging=false para excluirlo).
+      # Trazas de pila de varias líneas agrupadas en una sola entrada:
+      logging.multiline: "true"
     networks:
       - default
       - infra-shared
 
   worker:
     image: ghcr.io/miempresa/miapp-worker:latest
+    logging: *logging
     env_file: .env.pre
+    environment:
+      # OTLP (OTEL_EXPORTER_OTLP_* y OTEL_RESOURCE_ATTRIBUTES vienen de .env.pre)
+      OTEL_SERVICE_NAME: worker
     # Si el worker llama a la URL pública de la app (callbacks, OIDC...), apúntala
     # a la IP fija de Caddy en infra-shared (CADDY_SHARED_IP)
     extra_hosts:

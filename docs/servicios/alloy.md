@@ -8,7 +8,8 @@ un lenguaje declarativo de componentes conectados entre sí.
 
 ## Para qué se usa aquí
 Es el **punto de entrada único de telemetría** de los proyectos:
-1. **Logs** de todos los contenedores del host → Loki.
+1. **Logs** de todos los contenedores del host → Loki, con nivel normalizado
+   (`level`) y agrupación multilínea opcional.
 2. **Métricas** de los contenedores con labels `prometheus.io/*` → Prometheus
    (*remote write*).
 3. **Receptor OTLP** (gRPC 4317, HTTP 4318) para métricas y logs de
@@ -34,10 +35,41 @@ Componentes:
 
 ```mermaid
 flowchart LR
-  dd[discovery.docker] --> rl[discovery.relabel logs] --> lsd[loki.source.docker] --> lp[loki.process] --> lw[loki.write]
+  dd[discovery.docker] --> rl[discovery.relabel logs] --> lsd[loki.source.docker] --> lp[loki.process<br/>multilínea · level] --> lw[loki.write]
   dd --> rm[discovery.relabel metrics] --> ps[prometheus.scrape] --> rw[prometheus.remote_write]
-  otlp[otelcol.receiver.otlp] --> b[otelcol.processor.batch] --> ep[otlphttp → Prometheus] & el[otlphttp → Loki]
+  otlp[otelcol.receiver.otlp] --> t[otelcol.processor.transform<br/>compose_project · service · level] --> b[otelcol.processor.batch] --> ep[otlphttp → Prometheus] & el[otlphttp → Loki]
 ```
+
+### Etiquetas que añade
+
+| Origen | Etiquetas |
+|---|---|
+| Logs de contenedores | `container`, `compose_project`, `service`, `stream`, `environment`, `level` |
+| Métricas por labels | `instance` (contenedor), `job`, `compose_project`, `service` |
+| OTLP (recurso) | `compose_project` ← `service.namespace`, `service` ← `service.name` (si no vienen ya) |
+| Logs OTLP (atributo) | `level` ← `severity_number` / `severity_text` (structured metadata en Loki) |
+
+### Nivel de log (`level`)
+`loki.process` aplica reglas de la más genérica a la más específica (la última
+que encuentra nivel prevalece) y normaliza el resultado a `debug`, `info`,
+`warn`, `error`, `fatal` o `unknown`:
+
+1. Palabra de nivel en mayúsculas en los primeros 120 caracteres (`2026-01-01 10:00:00 ERROR ...`).
+2. Nivel en minúsculas entre corchetes o seguido de `:` (`[info]`, `warn:`).
+3. Campo `level`, `lvl`, `severity` o `log.level` de logs JSON o logfmt.
+4. Formatos propios: **PostgreSQL** (`LOG`, `WARNING`, `ERROR`, `FATAL`...),
+   **Redis** (`.` `-` → debug, `*` → info, `#` → warn) y **ClamAV**
+   (`FOUND` → warn, `ERROR`, `WARNING`). Se aplican por nombre de servicio
+   (`service="postgres"`...), también en los proyectos que usen esas imágenes.
+
+Equivalencias: `trace`/`verbose` → debug; `notice`/`log` → info; `warning` →
+warn; `err` → error; `critical`/`panic`/`severe` → fatal.
+
+### Multilínea
+Con la label `logging.multiline: "true"` en el contenedor, las líneas se unen
+a la anterior salvo que empiecen por fecha (`2026-01-01`), hora (`10:00:00`),
+`{`, `[` o una palabra de nivel en mayúsculas. Se espera como máximo 3 s y
+500 líneas por entrada.
 
 Se ejecuta con `--stability.level=generally-available`: no se pueden usar
 componentes experimentales sin cambiar esa opción.
@@ -64,13 +96,26 @@ labels:
   logging: "false"
 ```
 
+### Reconocer el nivel de un formato nuevo
+Añade un `stage.match` por servicio en el bloque d) de `loki.process`, con una
+expresión que capture el grupo `level`. Si usa palabras nuevas, añádelas a la
+normalización (`stage.template`):
+```alloy
+stage.match {
+  selector = "{service=\"miservicio\"}"
+  stage.regex {
+    expression = `^\S+ <(?P<level>[A-Z])> `   // p. ej. "<E>", "<W>"
+  }
+}
+```
+
 ### OTLP
 Variables estándar del SDK de OpenTelemetry (ya incluidas en `projects/<p>.env`):
 ```bash
 OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-OTEL_SERVICE_NAME=miapp-api
-OTEL_RESOURCE_ATTRIBUTES=service.namespace=miapp,deployment.environment=pre
+OTEL_SERVICE_NAME=miapp-api                                          # → service
+OTEL_RESOURCE_ATTRIBUTES=service.namespace=miapp,deployment.environment=pre   # → compose_project
 OTEL_TRACES_EXPORTER=none          # el entorno no tiene backend de trazas
 OTEL_METRICS_EXPORTER=otlp
 OTEL_LOGS_EXPORTER=otlp
@@ -118,6 +163,8 @@ curl -s -X POST http://alloy:4318/v1/metrics -H 'Content-Type: application/json'
 | No aparecen logs de un contenedor | ¿Tiene `logging=false`? ¿socket-proxy está sano? Revisa `loki.source.docker` en la UI |
 | No aparecen métricas | El contenedor no está en `infra-shared`, falta `prometheus.io/port` o el puerto no es el de las métricas. Revisa `prometheus.scrape.containers` en la UI |
 | Componente en rojo en la UI | Al pinchar en él se ven el error y los argumentos evaluados |
+| `level="unknown"` en un servicio | Su formato no se reconoce. Escribe logs JSON con `level`, o añade una regla ([arriba](#reconocer-el-nivel-de-un-formato-nuevo)) |
+| Una traza de pila sale partida | Falta la label `logging.multiline: "true"`, o las entradas no empiezan por fecha, hora o nivel |
 | Métricas OTLP con nombres distintos | Prometheus traduce los nombres OTLP (puntos → `_`, sufijos de unidad y `_total`) |
 
 ## Referencias

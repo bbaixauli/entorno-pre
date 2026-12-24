@@ -16,57 +16,103 @@ alerting:
     - static_configs:
         - targets: ["alertmanager:9093"]
 
+# OTLP (Alloy): atributos de recurso que pasan a ser etiquetas. Alloy rellena
+# compose_project (service.namespace) y service (service.name).
+otlp:
+  promote_resource_attributes:
+    - compose_project
+    - service
+    - deployment.environment
+
 rule_files:
   - /etc/prometheus/rules/*.yml
 
 scrape_configs:
+  # Todos los objetivos de la infraestructura llevan compose_project=infra y
+  # service=<servicio compose>, igual que las métricas y logs de los proyectos.
+  # (compose_project es fijo: si cambias COMPOSE_PROJECT_NAME, cámbialo aquí)
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+        labels:
+          compose_project: infra
+          service: prometheus
 
   - job_name: alertmanager
     static_configs:
       - targets: ["alertmanager:9093"]
+        labels:
+          compose_project: infra
+          service: alertmanager
 
   - job_name: node
     static_configs:
       - targets: ["node-exporter:9100"]
         labels:
           instance: host
+          compose_project: infra
+          service: node-exporter
 
+  # Métricas por contenedor: compose_project y service salen de las labels de
+  # Docker de cada contenedor (no del exporter)
   - job_name: cadvisor
-    scrape_interval: 30s
     static_configs:
       - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      - source_labels: [container_label_com_docker_compose_project]
+        regex: (.+)
+        target_label: compose_project
+      - source_labels: [container_label_com_docker_compose_service]
+        regex: (.+)
+        target_label: service
 
   - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]
         labels:
           instance: postgres
+          compose_project: infra
+          service: postgres
 
   - job_name: redis
     static_configs:
       - targets: ["redis-exporter:9121"]
         labels:
           instance: redis
+          compose_project: infra
+          service: redis
 
   - job_name: caddy
     static_configs:
       - targets: ["caddy:2020"]
+        labels:
+          compose_project: infra
+          service: caddy
 
   - job_name: keycloak
     static_configs:
       - targets: ["keycloak:9000"]
+        labels:
+          compose_project: infra
+          service: keycloak
 
   - job_name: loki
     static_configs:
       - targets: ["loki:3100"]
+        labels:
+          compose_project: infra
+          service: loki
 
   - job_name: alloy
     static_configs:
       - targets: ["alloy:12345"]
+        labels:
+          compose_project: infra
+          service: alloy
 
   - job_name: grafana
     static_configs:
       - targets: ["grafana:3000"]
+        labels:
+          compose_project: infra
+          service: grafana

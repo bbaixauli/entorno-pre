@@ -31,6 +31,13 @@ Los proyectos **no** acceden directamente: envían a Alloy.
 | `PROMETHEUS_RETENTION_TIME` / `_SIZE` | 30d / 20GB: se aplica el primer límite que se alcance |
 | `PROMETHEUS_MEMORY_LIMIT` | 2G |
 
+Etiquetas comunes: todos los objetivos de la infraestructura llevan
+`compose_project="infra"` y `service="<servicio>"`; las métricas de cAdvisor
+toman `compose_project` y `service` de las labels de Docker de cada contenedor;
+las de los proyectos los traen de Alloy (labels o OTLP, gracias a
+`otlp.promote_resource_attributes`). Úsalas en consultas y alertas para
+filtrar por proyecto.
+
 Opciones activas: `--web.enable-remote-write-receiver`,
 `--web.enable-otlp-receiver`, `--web.enable-lifecycle` (recarga por HTTP) y
 `--web.external-url=https://prometheus.${DOMAIN}` (enlaces de las alertas).
@@ -100,7 +107,8 @@ make prom-reload
 ```promql
 up == 0                                                    # objetivos caídos
 sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[5m]))   # CPU por contenedor
-container_memory_working_set_bytes{name=~"infra-.*"}       # memoria de la infraestructura
+sum by (service) (container_memory_working_set_bytes{compose_project="infra"})   # memoria de la infraestructura
+sum by (service) (rate(container_cpu_usage_seconds_total{compose_project="miapp"}[5m]))  # CPU de un proyecto
 sum by (host) (rate(caddy_http_requests_total[5m]))        # peticiones por vhost en Caddy
 histogram_quantile(0.95, sum by (le, host) (rate(caddy_http_request_duration_seconds_bucket[5m])))
 pg_stat_database_numbackends{datname="miapp"}              # conexiones a la BBDD de un proyecto

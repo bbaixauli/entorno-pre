@@ -74,6 +74,9 @@ services:
   # proyectos (smtp://mailpit:1025, sin TLS, acepta cualquier usuario).
   mailpit:
     image: axllent/mailpit:${MAILPIT_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
@@ -94,6 +97,9 @@ services:
 
   node-exporter:
     image: prom/node-exporter:${NODE_EXPORTER_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     command:
       - --path.rootfs=/host
@@ -110,6 +116,9 @@ services:
 
   cadvisor:
     image: ghcr.io/google/cadvisor:${CADVISOR_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     privileged: true
     devices:
@@ -135,6 +144,9 @@ services:
 
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:${POSTGRES_EXPORTER_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     command:
       - --collector.stat_statements
@@ -154,6 +166,9 @@ services:
 
   redis-exporter:
     image: oliver006/redis_exporter:${REDIS_EXPORTER_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     environment:
       REDIS_ADDR: redis://redis:6379

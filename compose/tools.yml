@@ -10,6 +10,9 @@
 services:
   homepage:
     image: ghcr.io/gethomepage/homepage:${HOMEPAGE_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     profiles: [tools]
     restart: unless-stopped
     environment:
@@ -65,6 +68,9 @@ services:
 
   dozzle:
     image: amir20/dozzle:${DOZZLE_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     profiles: [tools]
     restart: unless-stopped
     environment:
@@ -87,6 +93,9 @@ services:
 
   pgadmin:
     image: dpage/pgadmin4:${PGADMIN_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     profiles: [tools]
     restart: unless-stopped
     environment:
@@ -121,6 +130,9 @@ services:
 
   redis-commander:
     image: ghcr.io/joeferner/redis-commander:${REDIS_COMMANDER_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     profiles: [tools]
     restart: unless-stopped
     environment:

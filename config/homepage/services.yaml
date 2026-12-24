@@ -76,6 +76,13 @@
         siteMonitor: http://loki:3100/ready
         server: local
         container: "{{HOMEPAGE_VAR_PROJECT}}-alloy-1"
+    - Sondas (blackbox-exporter):
+        icon: mdi-radar
+        description: Disponibilidad de URLs y puertos
+        href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/d/entorno-pre-sondas
+        siteMonitor: http://blackbox-exporter:9115/-/healthy
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-blackbox-exporter-1"
 
 - Gestión:
     - Portainer:
@@ -102,3 +109,9 @@
         href: https://pgadmin.{{HOMEPAGE_VAR_DOMAIN}}
         server: local
         container: "{{HOMEPAGE_VAR_PROJECT}}-pgadmin-1"
+    - Redis Commander:
+        icon: redis.png
+        description: Administración de Redis
+        href: https://redis.{{HOMEPAGE_VAR_DOMAIN}}
+        server: local
+        container: "{{HOMEPAGE_VAR_PROJECT}}-redis-commander-1"

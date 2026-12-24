@@ -34,5 +34,12 @@ Al usar socket-proxy con `POST=0`, las acciones de Dozzle (*start*, *stop*,
   intercalados.
 - Los logs JSON se muestran formateados y con colores por nivel.
 
+## Operación y problemas habituales
+| Síntoma | Causa / solución |
+|---|---|
+| Los botones *start*, *stop* o *restart* no hacen nada | A propósito: socket-proxy tiene `POST=0` (solo lectura). Usa `make restart S=...` o Portainer |
+| Faltan logs antiguos | Dozzle solo muestra lo que Docker conserva (rotación `max-size`/`max-file`). El histórico de 30 días está en Loki: dashboard *Entorno PRE - Logs* en Grafana |
+| No aparece un contenedor | Revisa `DOZZLE_FILTER`, o que socket-proxy esté en marcha (`make ps`) |
+
 ## Referencias
 - https://dozzle.dev/guide/getting-started

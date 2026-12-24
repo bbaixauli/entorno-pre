@@ -1,6 +1,6 @@
 # Exporters: node-exporter, cAdvisor, postgres-exporter, redis-exporter
 
-## Qué son
+## Qué es
 Los exporters traducen el estado de un sistema a métricas en formato
 Prometheus, servidas en `/metrics`.
 
@@ -11,7 +11,7 @@ Prometheus, servidas en `/metrics`.
 | [postgres-exporter](https://github.com/prometheus-community/postgres_exporter) | `prometheuscommunity/postgres-exporter` | PostgreSQL: conexiones, transacciones, bloqueos, tamaño, replicación |
 | [redis_exporter](https://github.com/oliver006/redis_exporter) | `oliver006/redis_exporter` | Redis: memoria, clientes, comandos, *keyspace*, latencia |
 
-## Para qué se usan aquí
+## Para qué se usa aquí
 Alimentan el dashboard *Entorno PRE / Resumen*, los dashboards de la
 comunidad (`make dashboards`: 1860 Node Exporter Full, 14282 cAdvisor, 9628
 PostgreSQL y 763 Redis) y las alertas de host, contenedores, Postgres y Redis.
@@ -67,7 +67,7 @@ Versiones: `NODE_EXPORTER_VERSION`, `CADVISOR_VERSION`,
 - **Exporters de los proyectos**: basta con las labels `prometheus.io/*`
   ([alloy.md](alloy.md)).
 
-## Ejemplos de PromQL
+## Ejemplos
 ```promql
 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))                # % CPU del host
 node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}

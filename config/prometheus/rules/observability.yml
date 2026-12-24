@@ -139,5 +139,5 @@ groups:
         annotations:
           summary: "Uptime Kuma: {{ $labels.monitor_name }} caído"
           description: "Monitor {{ $labels.monitor_type }} {{ $labels.monitor_url }}{{ $labels.monitor_hostname }}"
-          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/uptime-kuma.md"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/uptime-kuma.md#operación-y-problemas-habituales"
           dashboard: entorno-pre-observabilidad

@@ -1,4 +1,18 @@
 # https://gethomepage.dev/configs/bookmarks/
+- Grafana:
+    - Alertas:
+        - icon: mdi-bell-alert
+          href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/d/entorno-pre-alertas
+    - Logs:
+        - icon: mdi-text-box-search
+          href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/d/entorno-pre-logs
+    - Resumen:
+        - icon: mdi-view-dashboard
+          href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/d/entorno-pre-resumen
+    - Observabilidad:
+        - icon: mdi-heart-pulse
+          href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/d/entorno-pre-observabilidad
+
 - Documentación:
     - Repositorio:
         - icon: github.png
@@ -6,6 +20,12 @@
     - Documentación del entorno:
         - icon: mdi-book-open-variant
           href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/README.md
+    - Uso desde los proyectos:
+        - icon: mdi-rocket-launch
+          href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/proyectos.md
+    - Observabilidad y alertas:
+        - icon: mdi-chart-timeline-variant
+          href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/observabilidad.md
     - Proxy corporativo:
         - icon: mdi-shield-key
           href: https://github.com/bbaixauli/entorno-pre/blob/main/docs/proxy-corporativo.md

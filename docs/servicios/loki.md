@@ -36,8 +36,13 @@ Ajustes relevantes:
 
 | Origen | Etiquetas |
 |---|---|
-| Contenedores (Alloy) | `container`, `compose_project`, `service`, `stream` (`stdout`/`stderr`), `environment` |
-| OTLP | `service_name`, `service_namespace`, `deployment_environment`... (atributos de recurso) |
+| Contenedores (Alloy) | `container`, `compose_project`, `service`, `stream` (`stdout`/`stderr`), `environment`, `level` |
+| OTLP | `compose_project`, `service`, `service_name`, `service_namespace`, `deployment_environment`... (atributos de recurso); `level` como structured metadata |
+
+`level` vale `debug`, `info`, `warn`, `error`, `fatal` o `unknown` (ver
+[alloy.md](alloy.md#nivel-de-log-level)). Como filtro de pipeline
+(`| level="error"`) funciona igual para etiquetas y structured metadata, así
+que vale para logs de contenedores y OTLP a la vez.
 
 > Evita etiquetas de alta cardinalidad (ids de usuario, de petición): cada
 > combinación es un *stream*. Para eso están el filtro `|=` y los metadatos.
@@ -47,7 +52,10 @@ Ajustes relevantes:
 ### Logs de un proyecto
 Nada que hacer: cualquier contenedor del host se recoge automáticamente. Para
 excluir uno, ponle la label `logging: "false"`. Recomendaciones:
-- Escribe en stdout/stderr, preferiblemente en JSON.
+- Escribe en stdout/stderr, preferiblemente en JSON con un campo `level`.
+- Trazas de pila: label `logging.multiline: "true"` ([alloy.md](alloy.md#multilínea)).
+- Rotación de los logs locales de Docker: Loki es el histórico, en el host
+  basta con poco (`max-size: 10m`, `max-file: 3`).
 - Para OTLP, consulta [alloy.md](alloy.md#otlp).
 
 ### Alertas sobre logs (ruler)
@@ -66,6 +74,10 @@ groups:
 ## Ejemplos de LogQL
 ```logql
 {compose_project="miapp"}                                   # todo un proyecto
+{compose_project="miapp", level=~"error|fatal"}             # errores de un proyecto (contenedores)
+{compose_project="miapp"} | level=~"error|fatal"            # ídem, incluidos los logs OTLP
+sum by (compose_project, service) (count_over_time({level="error"}[5m]))   # errores por servicio
+{service="postgres", level=~"error|fatal"}                  # errores de PostgreSQL
 {service="api", compose_project="miapp"} |= "ERROR"         # contiene texto
 {service="api"} | json | level="error" | line_format "{{.msg}}"
 {compose_project="infra", service="caddy"} | json | status >= 500

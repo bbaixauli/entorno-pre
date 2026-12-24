@@ -9,6 +9,9 @@
 services:
   socket-proxy:
     image: lscr.io/linuxserver/socket-proxy:${SOCKET_PROXY_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -38,6 +41,9 @@ services:
 
   loki:
     image: grafana/loki:${LOKI_VERSION:?}
+    extends:
+      file: common.yml
+      service: base
     restart: unless-stopped
     command:
       - -config.file=/etc/loki/loki.yml

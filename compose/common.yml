@@ -2,7 +2,9 @@
 # Servicios base reutilizables mediante `extends` (no se arrancan por sí solos:
 # este fichero no está en el `include` del compose raíz).
 #
-#   corp-env  -> variables de proxy corporativo + bundle de CAs en /certs
+#   base      -> opciones comunes a todos los servicios (rotación de los logs
+#                locales de Docker: Loki es el almacén central)
+#   corp-env  -> base + variables de proxy corporativo + bundle de CAs en /certs
 #   corp      -> corp-env + bundle montado sobre la ruta del sistema
 #                (Alpine/Debian/Ubuntu/busybox). Úsalo salvo en imágenes
 #                RHEL/UBI (p. ej. Keycloak), que usan corp-env.
@@ -11,7 +13,15 @@
 # las CAs del sistema + las corporativas (certs/corporate) + la CA local.
 # =============================================================================
 services:
+  base:
+    logging:
+      driver: json-file
+      options:
+        max-size: ${LOG_MAX_SIZE:-10m}
+        max-file: "${LOG_MAX_FILE:-3}"
+
   corp-env:
+    extends: base
     environment:
       HTTP_PROXY: ${HTTP_PROXY:-}
       HTTPS_PROXY: ${HTTPS_PROXY:-}

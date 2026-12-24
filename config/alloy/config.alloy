@@ -2,8 +2,13 @@
 // Grafana Alloy - recolector del entorno PRE
 //
 //  1. Logs de TODOS los contenedores del host (infra y proyectos) -> Loki
-//     Labels: container, compose_project, service, environment
-//     Opt-out por contenedor: label `logging=false`
+//     Labels: container, compose_project, service, stream, environment, level
+//       level = debug | info | warn | error | fatal | unknown (normalizado)
+//     Labels del contenedor:
+//       logging=false            no se recogen sus logs
+//       logging.multiline=true   agrupa las líneas de continuación (trazas de
+//                                pila): una entrada empieza por fecha, hora,
+//                                "{", "[" o una palabra de nivel
 //  2. Métricas de contenedores en infra-shared con labels:
 //       prometheus.io/scrape=true   (obligatorio)
 //       prometheus.io/port=8080     (puerto de métricas)
@@ -12,6 +17,8 @@
 //     -> Prometheus (remote write)
 //  3. Receptor OTLP (alloy:4317 gRPC, alloy:4318 HTTP) para logs y métricas
 //     de los proyectos -> Loki / Prometheus (endpoints OTLP nativos)
+//     compose_project = service.namespace y service = service.name si no
+//     vienen; los logs reciben el atributo level normalizado.
 //
 // UI de depuración: https://alloy.DOMAIN (basic auth)
 // =============================================================================
@@ -53,6 +60,13 @@ discovery.relabel "logs" {
     source_labels = ["__meta_docker_container_log_stream"]
     target_label  = "stream"
   }
+  // Marca temporal para el procesado multilínea (se elimina en loki.process)
+  rule {
+    source_labels = ["__meta_docker_container_label_logging_multiline"]
+    regex         = "true"
+    target_label  = "multiline"
+    replacement   = "true"
+  }
 }
 
 loki.source.docker "containers" {
@@ -63,11 +77,95 @@ loki.source.docker "containers" {
 }
 
 loki.process "containers" {
+  // --- Multilínea (opt-in con la label logging.multiline=true) ---------------
+  stage.match {
+    selector = "{multiline=\"true\"}"
+
+    stage.multiline {
+      firstline     = `^(\{|\[|\d{4}-\d{2}-\d{2}|\d{2}:\d{2}:\d{2}|(TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|SEVERE)\b)`
+      max_wait_time = "3s"
+      max_lines     = 500
+    }
+  }
+
+  stage.label_drop {
+    values = ["multiline"]
+  }
+
+  // --- Nivel de log ------------------------------------------------------------
+  // Cada regla posterior prevalece sobre las anteriores (de genérica a
+  // específica). Si ninguna encuentra nivel queda "unknown".
+
+  // Valor inicial vacío: garantiza que la clave existe para la normalización
+  stage.regex {
+    expression = `^(?P<level>)`
+  }
+
+  // a) Palabra de nivel en mayúsculas al principio (Java, Python, texto)
+  stage.regex {
+    expression = `^[^\n]{0,120}?\b(?P<level>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|SEVERE|PANIC)\b`
+  }
+
+  // b) Nivel en minúsculas entre corchetes o seguido de ":" ([info], warn:)
+  stage.regex {
+    expression = `^[^\n]{0,80}?(?:^|[\s\[])(?P<level>trace|debug|info|notice|warn|warning|error|fatal|critical)(?:\]|:)`
+  }
+
+  // c) Campo level / severity de logs JSON o logfmt
+  stage.regex {
+    expression = `(?i)(?:^|[\s{,])"?(?:level|lvl|severity|log\.level)"?\s*[:=]\s*"?(?P<level>[a-z]+)`
+  }
+
+  // d) Formatos propios de servicios conocidos
+  // PostgreSQL: "<fecha> <hora> <tz> [pid] [usuario@bbdd ]NIVEL:  mensaje"
+  stage.match {
+    selector = "{service=\"postgres\"}"
+
+    stage.regex {
+      expression = `^\S+ \S+(?: \S+)? \[\d+\] (?:\S*@\S* )?(?P<level>DEBUG\d?|LOG|INFO|NOTICE|WARNING|ERROR|FATAL|PANIC|DETAIL|HINT|STATEMENT|CONTEXT|QUERY|LOCATION):`
+    }
+  }
+
+  // Redis: "pid:rol dd Mmm aaaa hh:mm:ss.mmm <s> mensaje" (. - * #)
+  stage.match {
+    selector = "{service=\"redis\"}"
+
+    stage.regex {
+      expression = `^\d+:[XCSM] \d+ \w+ \d+ [\d:.]+ (?P<level>[.*#-]) `
+    }
+  }
+
+  // ClamAV: detecciones (FOUND) y errores de clamd / freshclam
+  stage.match {
+    selector = "{service=\"clamav\"}"
+
+    stage.regex {
+      expression = `(?:^|\s)(?P<level>ERROR|WARNING|FOUND)(?::|\s|$)`
+    }
+
+    stage.regex {
+      expression = `LibClamAV (?P<level>Error|Warning)`
+    }
+  }
+
+  // Normalización a debug | info | warn | error | fatal | unknown
+  stage.template {
+    source   = "level"
+    template = `{{ $l := ToLower (toString .Value) }}{{ if regexMatch "^(trace|debug[0-9]?|dbg|verbose|fine|finer|finest|[.-])$" $l }}debug{{ else if regexMatch "^(info|information|informational|notice|log|detail|hint|statement|context|query|location|[*])$" $l }}info{{ else if regexMatch "^(warn|warning|found|#)$" $l }}warn{{ else if regexMatch "^(error|err|eror)$" $l }}error{{ else if regexMatch "^(fatal|panic|critical|crit|severe|emerg|emergency|alert)$" $l }}fatal{{ else }}unknown{{ end }}`
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
   stage.static_labels {
     values = {
       environment = sys.env("ALLOY_ENVIRONMENT"),
     }
   }
+
   forward_to = [loki.write.default.receiver]
 }
 
@@ -115,6 +213,10 @@ discovery.relabel "metrics" {
   }
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     target_label  = "job"
   }
   rule {
@@ -141,9 +243,55 @@ otelcol.receiver.otlp "default" {
   grpc {
     endpoint = "0.0.0.0:4317"
   }
+
   http {
     endpoint = "0.0.0.0:4318"
   }
+
+  output {
+    metrics = [otelcol.processor.transform.default.input]
+    logs    = [otelcol.processor.transform.default.input]
+  }
+}
+
+// Etiquetas comunes con los logs de contenedores:
+//   compose_project <- service.namespace, service <- service.name
+//   level (atributo del log, structured metadata en Loki) <- severidad
+otelcol.processor.transform "default" {
+  error_mode = "ignore"
+
+  metric_statements {
+    context    = "resource"
+    statements = [
+      `set(attributes["compose_project"], attributes["service.namespace"]) where attributes["compose_project"] == nil and attributes["service.namespace"] != nil`,
+      `set(attributes["service"], attributes["service.name"]) where attributes["service"] == nil and attributes["service.name"] != nil`,
+    ]
+  }
+
+  log_statements {
+    context    = "resource"
+    statements = [
+      `set(attributes["compose_project"], attributes["service.namespace"]) where attributes["compose_project"] == nil and attributes["service.namespace"] != nil`,
+      `set(attributes["service"], attributes["service.name"]) where attributes["service"] == nil and attributes["service.name"] != nil`,
+    ]
+  }
+
+  log_statements {
+    context    = "log"
+    statements = [
+      `set(attributes["level"], "debug") where severity_number >= 1 and severity_number <= 8`,
+      `set(attributes["level"], "info") where severity_number >= 9 and severity_number <= 12`,
+      `set(attributes["level"], "warn") where severity_number >= 13 and severity_number <= 16`,
+      `set(attributes["level"], "error") where severity_number >= 17 and severity_number <= 20`,
+      `set(attributes["level"], "fatal") where severity_number >= 21`,
+      `set(attributes["level"], ConvertCase(severity_text, "lower")) where attributes["level"] == nil and severity_text != ""`,
+      `set(attributes["level"], "warn") where attributes["level"] == "warning"`,
+      `set(attributes["level"], "error") where attributes["level"] == "err"`,
+      `set(attributes["level"], "fatal") where attributes["level"] == "critical"`,
+      `set(attributes["level"], "unknown") where attributes["level"] == nil`,
+    ]
+  }
+
   output {
     metrics = [otelcol.processor.batch.default.input]
     logs    = [otelcol.processor.batch.default.input]

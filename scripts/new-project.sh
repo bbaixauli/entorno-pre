@@ -191,5 +191,8 @@ CLAMAV_HOST=clamav
 CLAMAV_PORT=3310
 OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+# service.namespace = proyecto: en Loki y Prometheus aparece como compose_project
+# (define OTEL_SERVICE_NAME en cada servicio: pasa a ser la etiqueta service)
+OTEL_RESOURCE_ATTRIBUTES=service.namespace=${name},deployment.environment=pre
 EOF
 ok "Credenciales en projects/${name}.env"

@@ -114,8 +114,9 @@ Desde cualquier contenedor conectado a `infra-shared`:
 ### Logs, métricas y OTLP
 
 - **Logs**: Alloy recoge automáticamente la salida de **todos** los contenedores
-  del host y la envía a Loki con las etiquetas `compose_project`, `service` y `container`.
-  Para excluir un contenedor, ponle la label `logging=false`.
+  del host y la envía a Loki con las etiquetas `compose_project`, `service`, `container`
+  y `level` (nivel normalizado). Para excluir un contenedor, ponle la label `logging=false`;
+  para agrupar trazas de pila, `logging.multiline=true`.
 - **Métricas**: para que Prometheus recoja las métricas de un contenedor conectado a `infra-shared`, añade estas labels:
 
   ```yaml
@@ -125,7 +126,8 @@ Desde cualquier contenedor conectado a `infra-shared`:
     prometheus.io/path: /metrics      # opcional
   ```
 
-- **OTLP**: logs y métricas a `http://alloy:4318` (HTTP) o `alloy:4317` (gRPC).
+- **OTLP**: logs y métricas a `http://alloy:4318` (HTTP) o `alloy:4317` (gRPC), con
+  `service.namespace=<proyecto>` para que lleguen con `compose_project`.
 - **Grafana**: dashboard *Entorno PRE - Resumen* (estado, recursos por contenedor
   y logs filtrables por proyecto). `make dashboards` añade los de la comunidad
   (Node Exporter, cAdvisor, PostgreSQL, Redis).

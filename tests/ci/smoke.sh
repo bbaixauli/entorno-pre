@@ -75,6 +75,59 @@ check "envío OTLP a alloy:4318" compose exec -T grafana wget -q -O /dev/null \
 check "log OTLP visible en Loki" retry 12 10 has_logs 'sum(count_over_time({service_name="ci-otlp"}[15m]))'
 
 # --------------------------------------------------------------------------------
+step "Etiquetas comunes: level, compose_project y service"
+loki_n() { local n; n="$(loki_q "$1")"; echo "${n%.*}"; }
+check "postgres: nivel info detectado" retry 6 10 has_logs 'sum(count_over_time({service="postgres", level="info"}[15m]))'
+compose exec -T postgres psql -U "$(env_get POSTGRES_ADMIN_USER postgres)" -c 'SELECT 1/0' >/dev/null 2>&1
+check "postgres: nivel error detectado" retry 12 10 has_logs 'sum(count_over_time({service="postgres", level="error"}[15m]))'
+check "redis: nivel info detectado" retry 6 10 has_logs 'sum(count_over_time({service="redis", level="info"}[15m]))'
+no_level_ok() {
+  local n; n="$(loki_n 'sum(count_over_time({compose_project="infra", level=""}[15m]))')"
+  [[ "$n" == 0 ]] && return 0
+  echo "$n líneas sin level; ejemplos:"
+  https -u "$GRAFANA_AUTH" -G "https://grafana.${D}/api/datasources/proxy/uid/loki/loki/api/v1/query_range" \
+    --data-urlencode 'query={compose_project="infra", level=""}' --data-urlencode limit=10 --data-urlencode since=15m |
+    jq -r '.data.result[] | "\(.stream.service): \(.values[0][1][0:200])"'
+  return 1
+}
+check "todas las líneas de infra tienen level" no_level_ok
+
+# Traza de pila: con logging.multiline=true llega como una sola entrada
+docker run -d --rm --name ci-multiline --network none \
+  -l logging.multiline=true -l com.docker.compose.project=ci-multiline -l com.docker.compose.service=app \
+  "$(image_of redis)" sh -c 'sleep 30; printf "2026-12-24 10:00:00 ERROR Fallo procesando\n\tat a.b.C.m(C.java:1)\n\tat a.b.D.m(D.java:2)\nCaused by: java.lang.IllegalStateException: x\n\t... 2 more\n2026-12-24 10:00:01 INFO Siguiente\n"; sleep 600' >/dev/null
+multiline_ok() {
+  local errors total
+  errors="$(loki_n 'sum(count_over_time({compose_project="ci-multiline", level="error"}[15m]))')"
+  total="$(loki_n 'sum(count_over_time({compose_project="ci-multiline"}[15m]))')"
+  [[ "$errors" == 1 && "$total" == 2 ]] || { echo "entradas: $total (error: $errors), esperado 2 (error: 1)"; return 1; }
+}
+check "multilínea: traza de pila agrupada en una entrada con level=error" retry 12 10 multiline_ok
+docker rm -f ci-multiline >/dev/null 2>&1
+
+# OTLP: service.namespace -> compose_project, service.name -> service, severidad -> level
+otlp_res='{"attributes":[{"key":"service.name","value":{"stringValue":"ci-otlp-ns"}},{"key":"service.namespace","value":{"stringValue":"ci-ns"}}]}'
+otlp_log='{"resourceLogs":[{"resource":'"$otlp_res"',"scopeLogs":[{"logRecords":[{"severityNumber":17,"severityText":"ERROR","body":{"stringValue":"error desde OTLP"}}]}]}]}'
+otlp_metric='{"resourceMetrics":[{"resource":'"$otlp_res"',"scopeMetrics":[{"metrics":[{"name":"ci_otlp_gauge","gauge":{"dataPoints":[{"asInt":"1","timeUnixNano":"'"$(date +%s%N)"'"}]}}]}]}]}'
+check "envío OTLP (log) con service.namespace" compose exec -T grafana wget -q -O /dev/null \
+  --header 'Content-Type: application/json' --post-data "$otlp_log" http://alloy:4318/v1/logs
+check "envío OTLP (métrica) con service.namespace" compose exec -T grafana wget -q -O /dev/null \
+  --header 'Content-Type: application/json' --post-data "$otlp_metric" http://alloy:4318/v1/metrics
+check "log OTLP con compose_project, service y level" retry 12 10 has_logs \
+  'sum(count_over_time({compose_project="ci-ns", service="ci-otlp-ns"} | level="error" [15m]))'
+otlp_metric_ok() { [[ "$(prom_q 'count({compose_project="ci-ns", service="ci-otlp-ns"})')" -ge 1 ]]; }
+check "métrica OTLP con compose_project y service" retry 12 10 otlp_metric_ok
+
+# 10 objetivos estáticos (cAdvisor recibe compose_project por contenedor)
+infra_targets_ok() {
+  local n; n="$(prom_q 'count(up{compose_project="infra", service!=""})')"
+  [[ "$n" -ge 10 ]] || { echo "objetivos con compose_project=infra: $n (esperado >= 10)"; return 1; }
+}
+check "objetivos de infra con compose_project y service" infra_targets_ok
+cadvisor_ok() { [[ "$(prom_q 'count(container_memory_working_set_bytes{compose_project="infra", service="postgres"})')" -ge 1 ]]; }
+check "cAdvisor: compose_project y service por contenedor" retry 6 10 cadvisor_ok
+
+# --------------------------------------------------------------------------------
 step "Keycloak"
 check "issuer del realm infra" bash -c \
   "curl -sS --cacert '$CA' --resolve 'auth.${D}:443:127.0.0.1' https://auth.${D}/realms/infra/.well-known/openid-configuration | jq -e '.issuer == \"https://auth.${D}/realms/infra\"'"

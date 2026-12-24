@@ -96,8 +96,20 @@ y aplica con `make caddy-reload`. Más opciones en
 ## 4. Logs y métricas
 
 - **Logs**: se recogen automáticamente de la salida estándar y aparecen en Grafana
-  (dashboard *Entorno PRE - Resumen* o Explore → Loki) con
-  `{compose_project="miapp"}`. Mejor en JSON. Para excluir un contenedor, ponle la label `logging=false`.
+  (dashboard *Entorno PRE - Resumen* o Explore → Loki) con las etiquetas
+  `compose_project`, `service`, `container`, `stream` y `level`:
+  `{compose_project="miapp", level="error"}`.
+  - Escribe en stdout/stderr, **mejor en JSON** con un campo `level` (o `severity`)
+    y `msg`. También se reconoce `level=info` (logfmt) y una palabra de nivel en
+    mayúsculas al principio de la línea (`2026-01-01 10:00:00 ERROR ...`).
+    Si no se reconoce, `level="unknown"`.
+  - **Trazas de pila** (Java, Python): label `logging.multiline: "true"` en el
+    contenedor. Cada entrada debe empezar por fecha, hora, `{`, `[` o una palabra
+    de nivel; las demás líneas se unen a la anterior.
+  - **Rotación local**: añade a cada servicio `logging` con `max-size`/`max-file`
+    (ver `examples/project/docker-compose.yml`) o configúralo en el daemon
+    (`/etc/docker/daemon.json`: `"log-opts": {"max-size": "10m", "max-file": "3"}`).
+  - Para excluir un contenedor, ponle la label `logging=false`.
 - **Métricas** Prometheus: añade estas labels al contenedor:
 
   ```yaml
@@ -108,7 +120,12 @@ y aplica con `make caddy-reload`. Más opciones en
     prometheus.io/job: miapp-web       # opcional (por defecto el servicio compose)
   ```
 
-- **OTLP** (logs y métricas): `OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318`.
+- **OTLP** (logs y métricas): `OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318` y
+  `OTEL_RESOURCE_ATTRIBUTES=service.namespace=miapp` (ya en `projects/miapp.env`),
+  más `OTEL_SERVICE_NAME` en cada servicio. Alloy copia `service.namespace` a
+  `compose_project` y `service.name` a `service`, así que los datos OTLP se
+  filtran igual que los de los contenedores. En los logs OTLP el nivel va como
+  metadato: `{compose_project="miapp"} | level="error"`.
   Las trazas no se almacenan, porque el entorno no incluye un backend de trazas.
 - **Alertas**: las reglas propias del proyecto van en `config/prometheus/rules/<proyecto>.yml`
   del entorno y se aplican con `make prom-reload`.

@@ -228,7 +228,7 @@ Copias de seguridad: `make backup` ([soporte.md](soporte.md#backupsh)).
 ## 7. Profiles y arranque
 
 - `COMPOSE_PROFILES=tools` (por defecto) arranca también las herramientas de
-  gestión. Si se deja vacío, solo se arranca la infraestructura (17 servicios en lugar de 23).
+  gestión. Si se deja vacío, solo se arranca la infraestructura (18 servicios en lugar de 24).
 - Las dependencias usan `depends_on` con `condition: service_healthy` cuando
   importa el orden (Keycloak espera a Postgres; los exporters, a sus servicios).
 - Todos los servicios tienen `restart: unless-stopped` y límite de memoria.

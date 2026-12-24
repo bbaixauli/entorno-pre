@@ -74,8 +74,9 @@ probes_ok() {
   }
 }
 check "sondas de infra correctas (>= 17)" retry 20 10 probes_ok
+# Caddy emite certificados de 12 h con su CA interna y los renueva solo
 check "sonda HTTPS valida el certificado de la CA local" \
-  prom_ge 'probe_ssl_earliest_cert_expiry{service="grafana"} - time()' 86400
+  prom_ge 'probe_ssl_earliest_cert_expiry{service="grafana"} - time()' 600
 
 step "Métricas de los servicios"
 check "mailpit: métricas" retry 6 10 prom_ge 'count(mailpit_messages{compose_project="infra"})' 1

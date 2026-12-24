@@ -1,0 +1,14 @@
+# Métricas de Uptime Kuma (monitor_status, tiempos de respuesta, días de
+# certificado). Solo se activa si UPTIME_KUMA_API_KEY tiene valor: la API key
+# se crea en Uptime Kuma (Settings > API Keys) y config/prometheus/entrypoint.sh
+# copia este fichero a /tmp/scrape.d al arrancar Prometheus.
+scrape_configs:
+  - job_name: uptime-kuma
+    basic_auth:
+      username: prometheus
+      password_file: /tmp/uptime-kuma.key
+    static_configs:
+      - targets: ["uptime-kuma:3001"]
+        labels:
+          compose_project: infra
+          service: uptime-kuma

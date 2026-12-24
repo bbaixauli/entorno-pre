@@ -37,6 +37,25 @@ No tiene autenticación: no publiques el puerto fuera de 127.0.0.1.
 - **Primer arranque**: descarga ~300 MB de firmas antes de quedar sano
   (`start_period` de 10 min). El volumen `clamav_db` las conserva.
 
+## Métricas
+ClamAV no publica métricas. Alloy las **calcula a partir de sus logs** y las
+expone en su `/metrics` (job `alloy`, con `compose_project` y `service` del
+contenedor):
+
+| Métrica | Se incrementa con |
+|---|---|
+| `clamav_detections_total` | cada `instream(...): <firma> FOUND` |
+| `clamav_freshclam_success_total` | cada base de firmas actualizada o al día |
+| `clamav_freshclam_errors_total` | descargas o actualizaciones fallidas |
+
+Los escaneos limpios no se registran en el log (`LogClean` desactivado), así
+que no se cuentan. La sonda `probe.tcp` comprueba el puerto 3310.
+
+```promql
+increase(clamav_detections_total[1h])                       # detecciones en la última hora
+time() - timestamp(clamav_freshclam_success_total)          # aproximación al tiempo desde la última actualización
+```
+
 ## Cómo añadir elementos
 - **Firmas propias** (`.ndb`, `.hdb`, `.yara`...): cópialas al volumen de
   firmas y recarga:

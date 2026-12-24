@@ -1,0 +1,37 @@
+# =============================================================================
+# blackbox-exporter - sondas activas del entorno PRE
+# Las sondas se declaran con labels en los contenedores (infraestructura y
+# proyectos) y las descubre Alloy:
+#   probe.http=https://miapp.pre.localhost/health   (módulo http_2xx)
+#   probe.tcp=miapp-db:5432                         (módulo tcp_connect)
+#   probe.module=<módulo>                           (opcional, sustituye al de probe.http)
+# Los certificados se validan con el bundle de CAs del entorno (CA local +
+# corporativas), montado como almacén del sistema (extends: corp).
+# =============================================================================
+modules:
+  # HTTP(S) con respuesta 2xx (sigue redirecciones; valida el certificado)
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      follow_redirects: true
+
+  # Igual, pero acepta 401/403: comprueba TLS y proxy de una URL protegida
+  http_2xx_or_auth:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      follow_redirects: true
+      valid_status_codes: [200, 201, 202, 204, 301, 302, 401, 403]
+
+  # Conexión TCP (puertos de BBDD, SMTP, clamd...)
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true

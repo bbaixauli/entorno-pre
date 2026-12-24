@@ -9,6 +9,9 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.tcp: "clamav:3310"
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/usr/local/bin/entrypoint-wrapper.sh"]
     environment:

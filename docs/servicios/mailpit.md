@@ -30,6 +30,13 @@ extra van como variables `MP_*` en `compose/monitoring.yml` (por ejemplo,
 acepta cualquier credencial, así que sirve tanto a las aplicaciones que se
 autentican como a las que no.
 
+## Métricas
+`MP_ENABLE_PROMETHEUS=0.0.0.0:9091` publica las métricas en un puerto aparte,
+sin el basic auth de la UI (job `mailpit`): `mailpit_messages`,
+`mailpit_messages_unread`, `mailpit_smtp_accepted_total`,
+`mailpit_smtp_rejected_total`, `mailpit_database_size_bytes`... Sondas: la UI
+(`/livez`) y el puerto SMTP (TCP 1025).
+
 ## Cómo añadir elementos
 - **Reenvío selectivo a un servidor real**: `MP_SMTP_RELAY_HOST`,
   `MP_SMTP_RELAY_PORT` y `MP_SMTP_RELAY_ALL=false`, más la opción "Release" de

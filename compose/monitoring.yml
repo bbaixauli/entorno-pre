@@ -4,6 +4,7 @@
 #   Alertmanager -> https://alertmanager.${DOMAIN} (basic auth)
 #   Mailpit      -> https://mail.${DOMAIN} (basic auth) | SMTP mailpit:1025
 #   Exporters: node-exporter, cAdvisor, postgres-exporter, redis-exporter
+#   blackbox-exporter -> sondas HTTP(S)/TCP declaradas con labels probe.*
 # =============================================================================
 services:
   prometheus:
@@ -11,7 +12,12 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://prometheus:9090/-/healthy"
     restart: unless-stopped
+    # Activa los scrapes opcionales (Uptime Kuma) y arranca /bin/prometheus
+    entrypoint: ["/bin/sh", "/etc/prometheus/entrypoint.sh"]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -25,6 +31,8 @@ services:
       - --web.enable-lifecycle
     environment:
       TZ: ${TZ:-UTC}
+      # API key de Uptime Kuma (Settings > API Keys) para leer sus métricas
+      UPTIME_KUMA_API_KEY: ${UPTIME_KUMA_API_KEY:-}
     volumes:
       - ../config/prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
@@ -46,6 +54,9 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://alertmanager:9093/-/healthy"
     restart: unless-stopped
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
@@ -77,6 +88,10 @@ services:
     extends:
       file: common.yml
       service: base
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://mailpit:8025/livez"
+      probe.tcp: "mailpit:1025"
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
@@ -85,6 +100,8 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: "true"
       MP_SMTP_AUTH_ALLOW_INSECURE: "true"
       MP_WEBROOT: /
+      # Métricas Prometheus en un puerto aparte (sin el basic auth de la UI)
+      MP_ENABLE_PROMETHEUS: 0.0.0.0:9091
     volumes:
       - mailpit_data:/data
     networks:
@@ -94,6 +111,34 @@ services:
       resources:
         limits:
           memory: 256M
+
+  # Sondas HTTP(S) y TCP. Los objetivos se declaran con labels probe.http /
+  # probe.tcp en los contenedores y Alloy los descubre (config/alloy).
+  blackbox-exporter:
+    image: prom/blackbox-exporter:${BLACKBOX_EXPORTER_VERSION:?}
+    extends:
+      file: common.yml
+      service: corp
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ../config/blackbox:/etc/blackbox:ro
+    # shared: sondas a los proyectos y a https://*.DOMAIN (alias de Caddy)
+    networks:
+      - shared
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-Y", "off", "-O", "/dev/null", "http://127.0.0.1:9115/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 64M
 
   node-exporter:
     image: prom/node-exporter:${NODE_EXPORTER_VERSION:?}

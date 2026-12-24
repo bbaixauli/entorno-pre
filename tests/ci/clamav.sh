@@ -17,4 +17,11 @@ check "clamd acepta un fichero limpio" bash -c 'echo hola | docker compose exec 
 check "clamd por TCP desde infra-shared (PING)" bash -c \
   "docker compose exec -T grafana sh -c 'printf \"zPING\\0\" | nc -w 5 clamav 3310' | grep -q PONG"
 
+step "ClamAV: métricas derivadas de los logs y sonda"
+check "detección contabilizada (clamav_detections_total)" retry 12 10 \
+  prom_ge 'sum(clamav_detections_total{compose_project="infra", service="clamav"})' 1
+check "actualización de firmas contabilizada (clamav_freshclam_success_total)" retry 6 10 \
+  prom_ge 'sum(clamav_freshclam_success_total)' 1
+check "sonda TCP de clamd" retry 12 10 prom_ge 'probe_success{service="clamav"}' 1
+
 summary

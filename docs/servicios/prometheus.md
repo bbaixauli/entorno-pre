@@ -28,8 +28,18 @@ Los proyectos **no** acceden directamente: envían a Alloy.
 |---|---|
 | `config/prometheus/prometheus.yml` | Jobs de *scrape*, Alertmanager, `external_labels: {environment: pre}` |
 | `config/prometheus/rules/*.yml` | Reglas de alerta (y de *recording*) |
+| `config/prometheus/entrypoint.sh` | Activa los scrapes opcionales en `/tmp/scrape.d` antes de arrancar (`scrape_config_files`) |
+| `config/prometheus/optional/*.yml` | Jobs opcionales: `uptime-kuma.yml` si hay `UPTIME_KUMA_API_KEY` |
 | `PROMETHEUS_RETENTION_TIME` / `_SIZE` | 30d / 20GB: se aplica el primer límite que se alcance |
 | `PROMETHEUS_MEMORY_LIMIT` | 2G |
+
+Jobs: `prometheus`, `alertmanager`, `node`, `cadvisor`, `postgres`, `redis`,
+`caddy`, `keycloak`, `loki`, `alloy` (con `honor_labels`, para las métricas
+derivadas de logs como `clamav_*`), `grafana`, `mailpit`, `blackbox-exporter`
+y, opcionalmente, `uptime-kuma`. Por *remote write* llegan además las
+métricas de los contenedores con labels `prometheus.io/*`, las sondas
+(`job="probe"`, [blackbox-exporter.md](blackbox-exporter.md)) y OTLP (RustFS y
+proyectos).
 
 Etiquetas comunes: todos los objetivos de la infraestructura llevan
 `compose_project="infra"` y `service="<servicio>"`; las métricas de cAdvisor

@@ -23,6 +23,23 @@ y otras, con notificaciones y páginas de estado públicas.
 | Proxy | `HTTP(S)_PROXY` **anulados** a propósito: Node/axios no entiende los CIDR de `NO_PROXY` y enviaría los monitores internos al proxy. Para monitores externos, configura el proxy **por monitor** (*Settings → Proxies*) |
 | Datos | SQLite en el volumen `uptime_kuma_data` |
 
+### Métricas en Prometheus
+Uptime Kuma publica en `/metrics` `monitor_status` (1 = up, 0 = down,
+2 = pending, 3 = maintenance), `monitor_response_time` y los días que quedan
+al certificado de cada monitor. Prometheus los lee con una API key, así que los
+monitores creados en la UI acaban también en Prometheus y Grafana:
+
+1. En Uptime Kuma: *Settings → API Keys → Generate*.
+2. En `.env`: `UPTIME_KUMA_API_KEY=uk1_...`
+3. `make up S=prometheus`: al arrancar, `config/prometheus/entrypoint.sh` activa
+   el job `uptime-kuma` (`config/prometheus/optional/uptime-kuma.yml`).
+
+> Al crear la primera API key, Uptime Kuma deja de aceptar usuario y contraseña
+> en `/metrics`.
+
+Las sondas de la infraestructura las hace blackbox-exporter
+([blackbox-exporter.md](blackbox-exporter.md)), de forma declarativa.
+
 ## Cómo añadir elementos
 ### Un monitor HTTP
 *Add New Monitor*:

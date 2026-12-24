@@ -8,6 +8,9 @@ services:
     extends:
       file: common.yml
       service: base
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.tcp: "postgres:5432"
     restart: unless-stopped
     shm_size: 256mb
     environment:
@@ -65,6 +68,9 @@ services:
     extends:
       file: common.yml
       service: base
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.tcp: "redis:6379"
     restart: unless-stopped
     # Genera el fichero ACL antes de arrancar:
     #  - default: deshabilitado

@@ -26,6 +26,17 @@ El issuer es **el mismo** desde el navegador y desde los contenedores, porque
 `auth.pre.localhost` es un alias de red de Caddy. Por eso la validación del
 `iss` de los tokens funciona en ambos lados.
 
+## Métricas
+`http://keycloak:9000/metrics` (job `keycloak`), con las métricas de eventos de
+usuario activadas (`KC_EVENT_METRICS_USER_ENABLED`, etiquetas `realm` y
+`client_id`):
+
+```promql
+sum by (realm, event) (rate(keycloak_user_events_total[5m]))                       # eventos por realm
+sum by (realm, client_id) (rate(keycloak_user_events_total{event="login", error!=""}[10m]))  # logins fallidos
+keycloak_user_events_total{error="user_temporarily_disabled"}                      # bloqueos por fuerza bruta
+```
+
 ## Configuración
 | Fichero / variable | Uso |
 |---|---|

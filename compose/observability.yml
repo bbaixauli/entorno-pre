@@ -44,6 +44,9 @@ services:
     extends:
       file: common.yml
       service: base
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://loki:3100/ready"
     restart: unless-stopped
     command:
       - -config.file=/etc/loki/loki.yml
@@ -66,6 +69,9 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://alloy:12345/-/ready"
     restart: unless-stopped
     command:
       - run
@@ -98,6 +104,9 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "https://grafana.${DOMAIN:?}/api/health"
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}

@@ -59,6 +59,17 @@ https() { curl -sS --max-time 20 --cacert "$CA" "${RESOLVE[@]}" "$@"; }
 # http_code <url> [opciones curl] -> imprime el código HTTP
 http_code() { local url="$1"; shift; https -o /dev/null -w '%{http_code}' "$@" "$url"; }
 
+# prom_q <PromQL> -> primer valor del resultado (0 si no hay series)
+prom_q() {
+  https -u "$BASIC_AUTH" -G "https://prometheus.${DOMAIN}/api/v1/query" --data-urlencode "query=$1" |
+    jq -r '.data.result[0].value[1] // "0"'
+}
+# prom_ge <PromQL> <mínimo> -> éxito si el primer valor es >= mínimo
+prom_ge() {
+  local v; v="$(prom_q "$1")"
+  awk -v v="$v" -v m="$2" 'BEGIN { exit !(v + 0 >= m + 0) }' || { echo "$1 = $v (esperado >= $2)"; return 1; }
+}
+
 # expect_code <código(s) regex> <url> [opciones curl]
 expect_code() {
   local want="$1" url="$2" got; shift 2

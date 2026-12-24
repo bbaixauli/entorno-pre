@@ -27,6 +27,11 @@ otlp:
 rule_files:
   - /etc/prometheus/rules/*.yml
 
+# Scrapes opcionales activados al arrancar (config/prometheus/entrypoint.sh):
+# Uptime Kuma si hay UPTIME_KUMA_API_KEY
+scrape_config_files:
+  - /tmp/scrape.d/*.yml
+
 scrape_configs:
   # Todos los objetivos de la infraestructura llevan compose_project=infra y
   # service=<servicio compose>, igual que las métricas y logs de los proyectos.
@@ -103,7 +108,10 @@ scrape_configs:
           compose_project: infra
           service: loki
 
+  # honor_labels: las métricas derivadas de logs (p. ej. clamav_*) conservan el
+  # compose_project y el service del contenedor que las originó
   - job_name: alloy
+    honor_labels: true
     static_configs:
       - targets: ["alloy:12345"]
         labels:
@@ -116,3 +124,18 @@ scrape_configs:
         labels:
           compose_project: infra
           service: grafana
+
+  - job_name: mailpit
+    static_configs:
+      - targets: ["mailpit:9091"]
+        labels:
+          compose_project: infra
+          service: mailpit
+
+  # Métricas propias del exporter; las sondas (job="probe") las lanza Alloy
+  - job_name: blackbox-exporter
+    static_configs:
+      - targets: ["blackbox-exporter:9115"]
+        labels:
+          compose_project: infra
+          service: blackbox-exporter

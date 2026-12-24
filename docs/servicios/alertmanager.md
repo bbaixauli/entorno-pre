@@ -192,6 +192,8 @@ docker compose exec alertmanager amtool config routes test \
 docker compose exec alertmanager cat /tmp/alertmanager/alertmanager.yml
 ```
 
+**Dashboard**: *Entorno PRE - Alertas* (alertas activas, histórico, silencios y notificaciones por canal).
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

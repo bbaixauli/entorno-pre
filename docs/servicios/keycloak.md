@@ -123,6 +123,8 @@ curl -s --cacert certs/generated/ca-bundle.pem \
 Para que una aplicación en contenedor confíe en la CA local, monta
 `certs/generated/ca-bundle.pem` o usa `extends: corp` (ver [proyectos.md](../proyectos.md)).
 
+**Dashboards**: los oficiales *Keycloak troubleshooting* y *Keycloak capacity planning* (repositorio keycloak/keycloak-grafana-dashboard) se descargan con `make dashboards`, adaptados a este entorno (sin `namespace` de Kubernetes).
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

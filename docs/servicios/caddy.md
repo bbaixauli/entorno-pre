@@ -105,6 +105,8 @@ services:
       - "miapp.pre.localhost:172.30.250.10"   # CADDY_SHARED_IP
 ```
 
+**Dashboard**: *Caddy* (grafana.com, ID 22870) con `make dashboards`. La disponibilidad y los certificados de cada vhost están en *Entorno PRE - Sondas*.
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

@@ -79,7 +79,8 @@ RustFS **no tiene endpoint `/metrics`**: envía sus métricas por OTLP
 Prometheus con `compose_project="infra"` y `service="rustfs"`. Los logs siguen
 saliendo por stdout (`RUSTFS_OBS_LOGS_EXPORT_ENABLED=false`, para no
 duplicarlos) y las trazas están desactivadas porque no hay backend de trazas.
-Hay un dashboard de la comunidad para estas métricas (grafana.com, ID 25751).
+El dashboard de la comunidad *RustFS Overview* (grafana.com, ID 25751) se
+descarga con `make dashboards`, adaptado para filtrar por `service="rustfs"`.
 
 ```promql
 count by (__name__) ({__name__=~"rustfs_.+"})       # métricas disponibles

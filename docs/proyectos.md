@@ -96,7 +96,7 @@ y aplica con `make caddy-reload`. Más opciones en
 ## 4. Logs y métricas
 
 - **Logs**: se recogen automáticamente de la salida estándar y aparecen en Grafana
-  (dashboard *Entorno PRE - Resumen* o Explore → Loki) con las etiquetas
+  (dashboards *Entorno PRE - Logs* y *Resumen*, o Explore → Loki) con las etiquetas
   `compose_project`, `service`, `container`, `stream` y `level`:
   `{compose_project="miapp", level="error"}`.
   - Escribe en stdout/stderr, **mejor en JSON** con un campo `level` (o `severity`)

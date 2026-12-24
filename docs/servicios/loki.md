@@ -129,6 +129,8 @@ docker run --rm --network infra-backend grafana/logcli:latest \
   --addr=http://loki:3100 query '{compose_project="miapp"}' --limit 20
 ```
 
+**Dashboards**: *Entorno PRE - Logs* (volumen por nivel, errores frecuentes y búsqueda) y *Entorno PRE - Observabilidad* (ingesta, descartes y errores de Loki).
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

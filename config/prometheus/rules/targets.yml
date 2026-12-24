@@ -25,6 +25,7 @@ groups:
           summary: "{{ $labels.instance }} no responde ({{ $labels.compose_project }}/{{ $labels.service }})"
           description: "La sonda {{ $labels.module }} de blackbox-exporter falla desde hace más de 3 minutos."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/blackbox-exporter.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-sondas
 
       # Certificados de vida larga (externos o de proyectos) a punto de caducar.
       # Los de la CA interna de Caddy duran 12 h y se renuevan solos: quedan
@@ -37,6 +38,7 @@ groups:
         annotations:
           summary: "El certificado de {{ $labels.instance }} caduca en {{ $value | humanizeDuration }}"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/blackbox-exporter.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-sondas
 
       # Cualquier certificado con menos de 1 hora: la renovación está fallando
       - alert: CertificateRenewalFailing
@@ -48,3 +50,4 @@ groups:
           summary: "El certificado de {{ $labels.instance }} caduca en {{ $value | humanizeDuration }}"
           description: "Si es un certificado de *.DOMAIN, Caddy no está renovando (revisa sus logs y la CA local)."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/caddy.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-sondas

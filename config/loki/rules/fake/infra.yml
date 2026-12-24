@@ -29,6 +29,7 @@ groups:
           summary: "{{ $labels.compose_project }}/{{ $labels.service }} escribe muchos errores en el log"
           description: "Más de 50 líneas de error en 5 minutos de forma sostenida ({{ $value }} en la última ventana)."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-logs
 
       - alert: LogOutOfMemory
         expr: sum by (compose_project, service) (count_over_time({compose_project=~".+"} |~ "(?i)(out of memory|outofmemoryerror|cannot allocate memory)" [5m])) > 0
@@ -38,6 +39,7 @@ groups:
           summary: "{{ $labels.compose_project }}/{{ $labels.service }} informa de falta de memoria"
           description: "El log contiene mensajes de memoria agotada. Revisa el límite de memoria del contenedor."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-logs
 
       - alert: PostgresAuthFailures
         expr: sum by (compose_project, service) (count_over_time({service="postgres"} |= "password authentication failed" [5m])) > 10
@@ -47,6 +49,7 @@ groups:
           summary: "Muchos fallos de autenticación en PostgreSQL"
           description: "{{ $value }} intentos fallidos en 5 minutos: credenciales antiguas en algún proyecto o un intento de acceso."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/postgres.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-logs
 
       - alert: ClamavSignaturesOld
         expr: sum by (compose_project, service) (count_over_time({service="clamav"} |= "older than 7 days" [1h])) > 0
@@ -56,3 +59,4 @@ groups:
           summary: "Las firmas de ClamAV tienen más de 7 días"
           description: "freshclam no está actualizando. Revisa el proxy, la CA corporativa o CLAMAV_PRIVATE_MIRROR."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-clamav

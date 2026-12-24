@@ -6,6 +6,7 @@
 |---|---|
 | [Arquitectura](arquitectura.md) | Componentes, redes, flujos (HTTPS, logs, métricas, OIDC), certificados, persistencia, seguridad y cómo añadir un servicio nuevo |
 | [Herramientas de soporte](soporte.md) | `Makefile`, scripts (`init-env`, `certs`, `new-project`, `remove-project`, `backup`, `fetch-dashboards`, `check-loki-rules`...), estructura del repositorio y CI |
+| [Podman rootless](podman.md) | Arrancar el entorno con Podman: `compose/podman.yml`, puertos, cgroups, sesión systemd y diferencias (sin cAdvisor) |
 | [Proxy corporativo y CAs](proxy-corporativo.md) | Daemon Docker, builds y contenedores detrás de un proxy con inspección TLS |
 | [Uso desde los proyectos](proyectos.md) | Alta de un proyecto, conexión, HTTPS, observabilidad (logs, métricas, alertas y avisos), baja y backups |
 | [Observabilidad](observabilidad.md) | Logs, métricas, sondas, alertas y avisos de conjunto: etiquetas comunes, cobertura por elemento, catálogo de alertas, canales y límites conocidos |

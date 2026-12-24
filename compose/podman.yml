@@ -1,0 +1,18 @@
+# =============================================================================
+# Ajustes para Podman rootless (docs/podman.md). Se activa en .env con
+#   COMPOSE_FILE=docker-compose.yml:compose/podman.yml
+#   DOCKER_SOCKET=/run/user/<uid>/podman/podman.sock
+# =============================================================================
+services:
+  # Sin pid: host ni propagación rslave (no permitidos en rootless). Las
+  # métricas de CPU, memoria, disco y red del host siguen siendo del host.
+  node-exporter:
+    pid: !reset null
+    volumes: !override
+      - /:/host:ro
+
+  # cAdvisor necesita privileged, /dev/kmsg y el almacenamiento de Docker:
+  # queda fuera (profile que no se activa). Prometheus lo descubre por DNS, así
+  # que no aparece como caído; se pierden las métricas por contenedor.
+  cadvisor:
+    profiles: [docker-host]

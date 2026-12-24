@@ -86,5 +86,10 @@ sum by (cmd) (rate(redis_commands_total[5m]))
 | `pg_up 0` | La contraseña de `postgres_exporter` en la BBDD no coincide con la del `.env`. Corrígela con `ALTER ROLE postgres_exporter PASSWORD '...'` |
 | `redis_up 0` con `NOPERM` | El fichero ACL no tiene el usuario `monitor`. Reinicia Redis para que lo regenere |
 
+> Con Podman rootless (`compose/podman.yml`), cAdvisor no se arranca y
+> node-exporter funciona sin `pid: host` ni `rslave`; Prometheus descubre
+> cAdvisor por DNS, así que su ausencia no genera `TargetDown`
+> ([podman.md](../podman.md)).
+
 ## Referencias
 - Exporters oficiales y de la comunidad: https://prometheus.io/docs/instrumenting/exporters/

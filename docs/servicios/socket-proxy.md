@@ -26,7 +26,9 @@ socket.
 | `NETWORKS` | 1 | `GET /networks` (Alloy usa la IP de `infra-shared`) |
 | `POST` | **0** | Ninguna operación de escritura (crear, parar, borrar...) |
 
-El contenedor es `read_only` con `/run` en tmpfs. `TIMEOUT_CLIENT` y
+El socket que se monta es `DOCKER_SOCKET` (por defecto `/var/run/docker.sock`;
+con Podman rootless, `/run/user/<uid>/podman/podman.sock`, ver
+[podman.md](../podman.md)). El contenedor es `read_only` con `/run` en tmpfs. `TIMEOUT_CLIENT` y
 `TIMEOUT_SERVER` (60 s) mantienen abiertos los *streams* de logs.
 
 ## Cómo añadir elementos

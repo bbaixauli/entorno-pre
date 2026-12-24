@@ -87,7 +87,7 @@ services:
       prometheus.io/port: "8080"       # puerto de métricas
       prometheus.io/path: /metrics     # opcional
       prometheus.io/job: miapp-api     # opcional (por defecto, el nombre del servicio)
-    networks: [infra-shared]           # obligatorio: se usa la IP de esta red
+    networks: [infra-shared]           # obligatorio: se scrapea <contenedor>:<puerto> por esta red
 ```
 Las series llegan con `job`, `instance` (nombre del contenedor) y `compose_project`.
 Cada 15 s se refresca el descubrimiento, así que no hay que reiniciar nada.

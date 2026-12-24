@@ -49,6 +49,10 @@ validate: init ## Valida la sintaxis de Compose
 	@$(COMPOSE) config --quiet && echo "docker compose config: OK"
 
 # --- Proyectos y copias de seguridad ----------------------------------------------
+.PHONY: podman-check
+podman-check: ## Comprueba que el host está listo para Podman rootless (docs/podman.md)
+	@scripts/podman-check.sh
+
 .PHONY: new-project remove-project backup
 new-project: ## Alta de un proyecto (BBDD, Redis, S3, realm, reglas y avisos): make new-project NAME=miapp [ARGS="--alerts-email x@y"]
 	@test -n "$(NAME)" || { echo "Uso: make new-project NAME=<proyecto> [ARGS=...]"; exit 1; }

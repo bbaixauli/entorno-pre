@@ -62,9 +62,11 @@ step "Prometheus"
 targets_ok() {
   local total down
   total="$(prom_q 'count(up)')"; down="$(prom_q 'count(up == 0) or vector(0)')"
-  [[ "$total" -ge 13 && "$down" == "0" ]] || { echo "targets: $total, caídos: $down"; https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode 'query=up == 0' | jq -c '.data.result[].metric'; return 1; }
+  [[ "$total" -ge "$MIN_TARGETS" && "$down" == "0" ]] || { echo "targets: $total, caídos: $down"; https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode 'query=up == 0' | jq -c '.data.result[].metric'; return 1; }
 }
-check "todos los targets up (>= 13)" retry 20 10 targets_ok
+# Con Podman (compose/podman.yml) no hay cAdvisor: un objetivo menos
+if compose config --services | grep -qx cadvisor; then HAS_CADVISOR=true MIN_TARGETS=13; else HAS_CADVISOR=false MIN_TARGETS=12; fi
+check "todos los targets up (>= $MIN_TARGETS)" retry 20 10 targets_ok
 check "reglas de alerta cargadas (17 grupos)" bash -c \
   "test \"\$(curl -sS --cacert '$CA' --resolve 'prometheus.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://prometheus.${D}/api/v1/rules | jq '.data.groups | length')\" -ge 17"
 
@@ -167,7 +169,11 @@ infra_targets_ok() {
 }
 check "objetivos de infra con compose_project y service" infra_targets_ok
 cadvisor_ok() { [[ "$(prom_q 'count(container_memory_working_set_bytes{compose_project="infra", service="postgres"})')" -ge 1 ]]; }
-check "cAdvisor: compose_project y service por contenedor" retry 6 10 cadvisor_ok
+if $HAS_CADVISOR; then
+  check "cAdvisor: compose_project y service por contenedor" retry 6 10 cadvisor_ok
+else
+  check "sin cAdvisor (Podman): no aparece como objetivo caído" bash -c "[ \"\$1\" = 0 ]" _ "$(prom_q 'count(up{job="cadvisor"}) or vector(0)')"
+fi
 
 # --------------------------------------------------------------------------------
 step "Dashboards de Grafana"

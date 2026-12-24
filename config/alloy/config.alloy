@@ -259,16 +259,19 @@ discovery.relabel "metrics" {
     regex         = "true"
     action        = "keep"
   }
-  // Solo la IP de la red compartida (evita duplicados si el contenedor está
-  // en varias redes)
+  // Solo contenedores de la red compartida. Con Podman (API compatible) el
+  // nombre de la red puede no resolverse y llegar vacío: también se acepta.
   rule {
     source_labels = ["__meta_docker_network_name"]
-    regex         = "infra-shared"
+    regex         = "infra-shared|"
     action        = "keep"
   }
+  // Se scrapea por nombre de contenedor (DNS de infra-shared) y no por IP:
+  // funciona igual con Docker y Podman, y los objetivos repetidos (uno por red
+  // y puerto) quedan idénticos y prometheus.scrape los deduplica.
   rule {
-    source_labels = ["__address__", "__meta_docker_container_label_prometheus_io_port"]
-    regex         = "(.+):\\d+;(\\d+)"
+    source_labels = ["__meta_docker_container_name", "__meta_docker_container_label_prometheus_io_port"]
+    regex         = "/?([^;]+);(\\d+)"
     replacement   = "$1:$2"
     target_label  = "__address__"
   }

@@ -15,6 +15,12 @@
 //       prometheus.io/path=/metrics (opcional)
 //       prometheus.io/job=miapp     (opcional, por defecto el servicio compose)
 //     -> Prometheus (remote write)
+//  2b. Sondas activas (blackbox-exporter) declaradas con labels:
+//       probe.http=https://miapp.DOMAIN/health   (módulo http_2xx)
+//       probe.tcp=miapp-db:5432                  (módulo tcp_connect)
+//       probe.module=http_2xx_or_auth            (opcional, para probe.http)
+//     -> Prometheus (remote write): probe_success, probe_duration_seconds,
+//        probe_ssl_earliest_cert_expiry... con job="probe", instance=<objetivo>
 //  3. Receptor OTLP (alloy:4317 gRPC, alloy:4318 HTTP) para logs y métricas
 //     de los proyectos -> Loki / Prometheus (endpoints OTLP nativos)
 //     compose_project = service.namespace y service = service.name si no
@@ -101,9 +107,15 @@ loki.process "containers" {
     expression = `^(?P<level>)`
   }
 
-  // a) Palabra de nivel en mayúsculas al principio (Java, Python, texto)
+  // a) Palabra de nivel en mayúsculas al principio (Java, Python, texto;
+  //    INF/WRN/ERR... de zerolog, p. ej. Portainer)
   stage.regex {
-    expression = `^[^\n]{0,120}?\b(?P<level>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|SEVERE|PANIC)\b`
+    expression = `^[^\n]{0,120}?\b(?P<level>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|SEVERE|PANIC|DBG|INF|WRN|ERR|FTL)\b`
+  }
+
+  // a2) Prefijo klog (Kubernetes/Google, p. ej. cAdvisor): "I1223 04:24:16.710922"
+  stage.regex {
+    expression = `^(?P<level>[IWEF])\d{4} \d{2}:\d{2}:\d{2}\.\d+ `
   }
 
   // b) Nivel en minúsculas entre corchetes o seguido de ":" ([info], warn:)
@@ -124,6 +136,12 @@ loki.process "containers" {
     stage.regex {
       expression = `^\S+ \S+(?: \S+)? \[\d+\] (?:\S*@\S* )?(?P<level>DEBUG\d?|LOG|INFO|NOTICE|WARNING|ERROR|FATAL|PANIC|DETAIL|HINT|STATEMENT|CONTEXT|QUERY|LOCATION):`
     }
+
+    // Resto de líneas (initdb, arranque): info
+    stage.template {
+      source   = "level"
+      template = `{{ if .Value }}{{ .Value }}{{ else }}info{{ end }}`
+    }
   }
 
   // Redis: "pid:rol dd Mmm aaaa hh:mm:ss.mmm <s> mensaje" (. - * #)
@@ -132,6 +150,11 @@ loki.process "containers" {
 
     stage.regex {
       expression = `^\d+:[XCSM] \d+ \w+ \d+ [\d:.]+ (?P<level>[.*#-]) `
+    }
+
+    stage.template {
+      source   = "level"
+      template = `{{ if .Value }}{{ .Value }}{{ else }}info{{ end }}`
     }
   }
 
@@ -146,12 +169,64 @@ loki.process "containers" {
     stage.regex {
       expression = `LibClamAV (?P<level>Error|Warning)`
     }
+
+    stage.template {
+      source   = "level"
+      template = `{{ if .Value }}{{ .Value }}{{ else }}info{{ end }}`
+    }
+
+    // Métricas derivadas de los logs (ClamAV no publica métricas propias).
+    // Se exponen en el /metrics de Alloy (job alloy de Prometheus, con
+    // honor_labels para conservar compose_project y service del contenedor).
+    //   clamav_detections_total          "instream(...): <firma> FOUND"
+    //   clamav_freshclam_success_total   "<bd> updated (version..." / "database is up-to-date"
+    //   clamav_freshclam_errors_total    descarga o actualización fallida
+    stage.regex {
+      expression = `(?P<clamav_detection>\S+) FOUND$`
+    }
+
+    stage.regex {
+      expression = `(?P<clamav_update_ok>\.c[lv]d updated \(version|database is up-to-date)`
+    }
+
+    stage.regex {
+      expression = `(?i)(?P<clamav_update_error>update failed|can't download|download failed|failed to download|received error code)`
+    }
+
+    stage.metrics {
+      metric.counter {
+        name              = "detections_total"
+        prefix            = "clamav_"
+        description       = "Ficheros infectados detectados por clamd (derivado de los logs)"
+        source            = "clamav_detection"
+        action            = "inc"
+        max_idle_duration = "720h"
+      }
+
+      metric.counter {
+        name              = "freshclam_success_total"
+        prefix            = "clamav_"
+        description       = "Bases de firmas actualizadas o ya al día en cada comprobación de freshclam"
+        source            = "clamav_update_ok"
+        action            = "inc"
+        max_idle_duration = "720h"
+      }
+
+      metric.counter {
+        name              = "freshclam_errors_total"
+        prefix            = "clamav_"
+        description       = "Errores de descarga o actualización de firmas de freshclam"
+        source            = "clamav_update_error"
+        action            = "inc"
+        max_idle_duration = "720h"
+      }
+    }
   }
 
   // Normalización a debug | info | warn | error | fatal | unknown
   stage.template {
     source   = "level"
-    template = `{{ $l := ToLower (toString .Value) }}{{ if regexMatch "^(trace|debug[0-9]?|dbg|verbose|fine|finer|finest|[.-])$" $l }}debug{{ else if regexMatch "^(info|information|informational|notice|log|detail|hint|statement|context|query|location|[*])$" $l }}info{{ else if regexMatch "^(warn|warning|found|#)$" $l }}warn{{ else if regexMatch "^(error|err|eror)$" $l }}error{{ else if regexMatch "^(fatal|panic|critical|crit|severe|emerg|emergency|alert)$" $l }}fatal{{ else }}unknown{{ end }}`
+    template = `{{ $l := ToLower (toString .Value) }}{{ if regexMatch "^(trace|debug[0-9]?|dbg|verbose|fine|finer|finest|[.-])$" $l }}debug{{ else if regexMatch "^(info|inf|i|information|informational|notice|log|detail|hint|statement|context|query|location|[*])$" $l }}info{{ else if regexMatch "^(warn|warning|wrn|w|found|#)$" $l }}warn{{ else if regexMatch "^(error|err|eror|e)$" $l }}error{{ else if regexMatch "^(fatal|ftl|f|panic|critical|crit|severe|emerg|emergency|alert)$" $l }}fatal{{ else }}unknown{{ end }}`
   }
 
   stage.labels {
@@ -238,6 +313,87 @@ prometheus.remote_write "default" {
   }
 }
 
+// --- 2b. Sondas activas (blackbox-exporter) ------------------------------------
+// discovery.docker da un objetivo por red y puerto de cada contenedor; tras el
+// relabel todos son idénticos y prometheus.scrape los deduplica.
+discovery.relabel "probe_http" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_probe_http"]
+    regex         = "(.+)"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_probe_http"]
+    target_label  = "__param_target"
+  }
+  rule {
+    target_label = "__param_module"
+    replacement  = "http_2xx"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_probe_module"]
+    regex         = "(.+)"
+    target_label  = "__param_module"
+  }
+}
+
+discovery.relabel "probe_tcp" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_probe_tcp"]
+    regex         = "(.+)"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_probe_tcp"]
+    target_label  = "__param_target"
+  }
+  rule {
+    target_label = "__param_module"
+    replacement  = "tcp_connect"
+  }
+}
+
+discovery.relabel "probes" {
+  targets = array.concat(discovery.relabel.probe_http.output, discovery.relabel.probe_tcp.output)
+
+  rule {
+    source_labels = ["__param_target"]
+    target_label  = "instance"
+  }
+  rule {
+    source_labels = ["__param_module"]
+    target_label  = "module"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    target_label = "job"
+    replacement  = "probe"
+  }
+  rule {
+    target_label = "__address__"
+    replacement  = "blackbox-exporter:9115"
+  }
+}
+
+prometheus.scrape "probes" {
+  targets         = discovery.relabel.probes.output
+  metrics_path    = "/probe"
+  scrape_interval = "30s"
+  scrape_timeout  = "15s"
+  forward_to      = [prometheus.remote_write.default.receiver]
+}
+
 // --- 3. OTLP ---------------------------------------------------------------------
 otelcol.receiver.otlp "default" {
   grpc {
@@ -265,6 +421,8 @@ otelcol.processor.transform "default" {
     statements = [
       `set(attributes["compose_project"], attributes["service.namespace"]) where attributes["compose_project"] == nil and attributes["service.namespace"] != nil`,
       `set(attributes["service"], attributes["service.name"]) where attributes["service"] == nil and attributes["service.name"] != nil`,
+      // RustFS (servicio de la infraestructura) por si no aplica OTEL_RESOURCE_ATTRIBUTES
+      `set(attributes["compose_project"], "infra") where attributes["compose_project"] == nil and attributes["service.name"] == "rustfs"`,
     ]
   }
 

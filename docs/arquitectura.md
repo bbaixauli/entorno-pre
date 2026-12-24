@@ -55,7 +55,7 @@ flowchart TB
 | Almacenamiento | `compose/storage.yml` | rustfs |
 | Identidad | `compose/identity.yml` | keycloak |
 | Seguridad | `compose/security.yml` | clamav |
-| Supervisión | `compose/monitoring.yml` | prometheus, alertmanager, mailpit, node-exporter, cadvisor, postgres-exporter, redis-exporter |
+| Supervisión | `compose/monitoring.yml` | prometheus, alertmanager, mailpit, blackbox-exporter, node-exporter, cadvisor, postgres-exporter, redis-exporter |
 | Observabilidad | `compose/observability.yml` | socket-proxy, loki, alloy, grafana |
 | Gestión (profile `tools`) | `compose/tools.yml` | homepage, portainer, dozzle, pgadmin, redis-commander, uptime-kuma |
 | Base reutilizable | `compose/common.yml` | `base` (rotación de logs), `corp-env` y `corp` (proxy y CAs); no arrancan, se usan con `extends` |
@@ -132,12 +132,24 @@ Los logs locales de Docker rotan (`LOG_MAX_SIZE`, `LOG_MAX_FILE`, servicio base
 
 ```mermaid
 flowchart LR
-  p[Prometheus] -->|scrape| e[exporters · Caddy · Keycloak · Loki · Alloy · Grafana]
+  p[Prometheus] -->|scrape| e[exporters · Caddy · Keycloak · Loki · Alloy · Grafana · Mailpit]
   proj[contenedor con labels prometheus.io/*] -->|scrape| a[Alloy] -->|remote write| p
-  otlp[app OTLP] --> a2[Alloy] -->|OTLP| p
+  probe[contenedor con labels probe.*] -.descubrimiento.-> a
+  a -->|/probe| bb[blackbox-exporter] -->|HTTP/TCP| probe
+  otlp[app OTLP · RustFS] --> a2[Alloy] -->|OTLP| p
+  logs[logs de ClamAV] --> a3[Alloy stage.metrics] -->|scrape| p
   p -->|reglas| am[Alertmanager] -->|email| m[Mailpit]
   g[Grafana] --> p
 ```
+
+Orígenes de métricas de la infraestructura:
+
+| Origen | Servicios |
+|---|---|
+| Scrape directo de Prometheus | Prometheus, Alertmanager, node-exporter, cAdvisor, postgres-exporter, redis-exporter, Caddy, Keycloak (incluidos los eventos de usuario), Loki, Alloy, Grafana, Mailpit, blackbox-exporter, Uptime Kuma (si hay `UPTIME_KUMA_API_KEY`) |
+| OTLP a través de Alloy | RustFS (no tiene endpoint `/metrics`) |
+| Derivadas de los logs (Alloy) | ClamAV: detecciones y actualizaciones de firmas |
+| Sondas (blackbox-exporter) | Todos los servicios con labels `probe.http` / `probe.tcp`, incluidas las herramientas sin métricas propias |
 
 ### 3.4 Inicio de sesión (OIDC)
 
@@ -216,7 +228,7 @@ Copias de seguridad: `make backup` ([soporte.md](soporte.md#backupsh)).
 ## 7. Profiles y arranque
 
 - `COMPOSE_PROFILES=tools` (por defecto) arranca también las herramientas de
-  gestión. Si se deja vacío, solo se arranca la infraestructura (17 servicios en lugar de 23).
+  gestión. Si se deja vacío, solo se arranca la infraestructura (18 servicios en lugar de 24).
 - Las dependencias usan `depends_on` con `condition: service_healthy` cuando
   importa el orden (Keycloak espera a Postgres; los exporters, a sus servicios).
 - Todos los servicios tienen `restart: unless-stopped` y límite de memoria.
@@ -272,7 +284,9 @@ variables `*_MEMORY_LIMIT`.
 5. **HTTPS**: `config/caddy/sites/NN-miservicio.caddy` y el alias
    `miservicio.${DOMAIN}` en `compose/proxy.yml` si otros contenedores tienen que
    llegar a la URL pública.
-6. **Supervisión**: job en `config/prometheus/prometheus.yml` si expone métricas;
+6. **Supervisión**: job en `config/prometheus/prometheus.yml` si expone métricas
+   (con `compose_project: infra` y `service`); label `probe.http` o `probe.tcp`
+   para su sonda activa;
    entrada en `config/homepage/services.yaml`.
 7. **Pruebas**: comprobación en `tests/ci/smoke.sh` y, si aplica, validación de
    su configuración en `tests/ci/lint.sh`.

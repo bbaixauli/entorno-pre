@@ -38,7 +38,9 @@ Versiones: `NODE_EXPORTER_VERSION`, `CADVISOR_VERSION`,
 `POSTGRES_EXPORTER_VERSION` y `REDIS_EXPORTER_VERSION`.
 
 ## Cómo añadir elementos
-- **Otro exporter** (por ejemplo, `blackbox_exporter` para sondear URLs):
+- **Sondas HTTP(S)/TCP**: ya hay un blackbox-exporter; basta con las labels
+  `probe.http` / `probe.tcp` ([blackbox-exporter.md](blackbox-exporter.md)).
+- **Otro exporter** (por ejemplo, para un servicio externo):
   añádelo a `compose/monitoring.yml` en la red `backend` (y en `shared` si
   tiene que llegar a los proyectos), crea un job en `prometheus.yml` y ejecuta
   `make prom-reload`. Ejemplo:

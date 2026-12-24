@@ -41,23 +41,47 @@ check "cabecera HSTS" bash -c "curl -sS -I --cacert '$CA' --resolve 'grafana.${D
 
 # --------------------------------------------------------------------------------
 step "Prometheus"
-prom_q() { https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "0"'; }
 targets_ok() {
   local total down
   total="$(prom_q 'count(up)')"; down="$(prom_q 'count(up == 0) or vector(0)')"
-  [[ "$total" -ge 11 && "$down" == "0" ]] || { echo "targets: $total, caídos: $down"; https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode 'query=up == 0' | jq -c '.data.result[].metric'; return 1; }
+  [[ "$total" -ge 13 && "$down" == "0" ]] || { echo "targets: $total, caídos: $down"; https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode 'query=up == 0' | jq -c '.data.result[].metric'; return 1; }
 }
-check "todos los targets up (>= 11)" retry 20 10 targets_ok
+check "todos los targets up (>= 13)" retry 20 10 targets_ok
 check "reglas de alerta cargadas (6 grupos)" bash -c \
   "test \"\$(curl -sS --cacert '$CA' --resolve 'prometheus.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://prometheus.${D}/api/v1/rules | jq '.data.groups | length')\" -ge 6"
 
 # Contenedor de "proyecto" con labels de scrape -> Alloy -> remote write
 docker run -d --rm --name ci-metrics --network infra-shared \
   -l prometheus.io/scrape=true -l prometheus.io/port=9100 -l com.docker.compose.project=ci \
+  -l probe.http=http://ci-metrics:9100/metrics \
   "$(image_of node-exporter)" >/dev/null
 scraped() { [[ "$(prom_q 'up{instance="ci-metrics"}')" == "1" ]]; }
 check "Alloy scrapea contenedores etiquetados (remote write)" retry 18 10 scraped
+check "sonda declarada con la label probe.http en un proyecto" retry 12 10 \
+  prom_ge 'probe_success{instance="http://ci-metrics:9100/metrics", compose_project="ci"}' 1
 docker rm -f ci-metrics >/dev/null 2>&1
+
+# Sondas de la infraestructura (labels probe.* en compose; ClamAV va aparte)
+probes_ok() {
+  local total failing
+  total="$(prom_q 'count(probe_success{compose_project="infra"})')"
+  failing="$(prom_q 'count(probe_success{compose_project="infra"} == 0) or vector(0)')"
+  [[ "$total" -ge 17 && "$failing" == 0 ]] || {
+    echo "sondas: $total, fallando: $failing"
+    https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" \
+      --data-urlencode 'query=probe_success{compose_project="infra"} == 0' | jq -c '.data.result[].metric.instance'
+    return 1
+  }
+}
+check "sondas de infra correctas (>= 17)" retry 20 10 probes_ok
+# Caddy emite certificados de 12 h con su CA interna y los renueva solo
+check "sonda HTTPS valida el certificado de la CA local" \
+  prom_ge 'probe_ssl_earliest_cert_expiry{service="grafana"} - time()' 600
+
+step "Métricas de los servicios"
+check "mailpit: métricas" retry 6 10 prom_ge 'count(mailpit_messages{compose_project="infra"})' 1
+check "rustfs: métricas OTLP con compose_project" retry 12 10 \
+  prom_ge 'count({__name__=~"rustfs_.+", compose_project="infra"})' 1
 
 # --------------------------------------------------------------------------------
 step "Logs (Alloy -> Loki, consultados vía Grafana)"
@@ -118,10 +142,10 @@ check "log OTLP con compose_project, service y level" retry 12 10 has_logs \
 otlp_metric_ok() { [[ "$(prom_q 'count({compose_project="ci-ns", service="ci-otlp-ns"})')" -ge 1 ]]; }
 check "métrica OTLP con compose_project y service" retry 12 10 otlp_metric_ok
 
-# 10 objetivos estáticos (cAdvisor recibe compose_project por contenedor)
+# 12 objetivos estáticos (cAdvisor recibe compose_project por contenedor)
 infra_targets_ok() {
   local n; n="$(prom_q 'count(up{compose_project="infra", service!=""})')"
-  [[ "$n" -ge 10 ]] || { echo "objetivos con compose_project=infra: $n (esperado >= 10)"; return 1; }
+  [[ "$n" -ge 12 ]] || { echo "objetivos con compose_project=infra: $n (esperado >= 12)"; return 1; }
 }
 check "objetivos de infra con compose_project y service" infra_targets_ok
 cadvisor_ok() { [[ "$(prom_q 'count(container_memory_working_set_bytes{compose_project="infra", service="postgres"})')" -ge 1 ]]; }
@@ -162,6 +186,8 @@ oidc_login() {
     { echo "respuesta /api/user: $user"; return 1; }
 }
 check "login SSO en Grafana con usuario del realm infra (Server Admin)" oidc_login
+check "keycloak: métricas de eventos de usuario (login)" retry 9 10 \
+  prom_ge 'sum(keycloak_user_events_total{realm="infra", event="login"})' 1
 
 # --------------------------------------------------------------------------------
 step "PostgreSQL y Redis"

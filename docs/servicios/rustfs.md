@@ -73,6 +73,20 @@ Ejemplo de política de solo lectura:
 En **Buckets** se crea el bucket; en **Users** el usuario; en **Policies** se
 crea la política y se asigna al usuario.
 
+## Métricas
+RustFS **no tiene endpoint `/metrics`**: envía sus métricas por OTLP
+(`RUSTFS_OBS_ENDPOINT=http://alloy:4318`, cada 30 s) y Alloy las reenvía a
+Prometheus con `compose_project="infra"` y `service="rustfs"`. Los logs siguen
+saliendo por stdout (`RUSTFS_OBS_LOGS_EXPORT_ENABLED=false`, para no
+duplicarlos) y las trazas están desactivadas porque no hay backend de trazas.
+Hay un dashboard de la comunidad para estas métricas (grafana.com, ID 25751).
+
+```promql
+count by (__name__) ({__name__=~"rustfs_.+"})       # métricas disponibles
+```
+
+La sonda `probe.http` comprueba `https://s3.DOMAIN/health` a través de Caddy.
+
 ## Ejemplos
 ```python
 # Python (boto3)

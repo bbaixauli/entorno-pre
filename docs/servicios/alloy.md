@@ -11,7 +11,9 @@ Es el **punto de entrada único de telemetría** de los proyectos:
 1. **Logs** de todos los contenedores del host → Loki, con nivel normalizado
    (`level`) y agrupación multilínea opcional.
 2. **Métricas** de los contenedores con labels `prometheus.io/*` → Prometheus
-   (*remote write*).
+   (*remote write*), y **sondas** de los contenedores con labels `probe.http` /
+   `probe.tcp` a través de blackbox-exporter ([blackbox-exporter.md](blackbox-exporter.md)).
+   También **métricas derivadas de logs** (ClamAV) y las métricas OTLP de RustFS.
 3. **Receptor OTLP** (gRPC 4317, HTTP 4318) para métricas y logs de
    aplicaciones instrumentadas con OpenTelemetry → Prometheus y Loki.
 

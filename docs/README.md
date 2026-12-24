@@ -34,6 +34,7 @@ Cada guía sigue la misma estructura: **qué es**, **para qué se usa aquí**,
 |---|---|---|---|
 | Prometheus | [prometheus.md](servicios/prometheus.md) | `http://prometheus:9090` | `https://prometheus.pre.localhost` |
 | Exporters (node, cAdvisor, Postgres, Redis) | [exporters.md](servicios/exporters.md) | `*-exporter`, `cadvisor` | — |
+| blackbox-exporter (sondas activas) | [blackbox-exporter.md](servicios/blackbox-exporter.md) | `blackbox-exporter:9115` | — |
 | Alertmanager | [alertmanager.md](servicios/alertmanager.md) | `http://alertmanager:9093` | `https://alertmanager.pre.localhost` |
 | Mailpit | [mailpit.md](servicios/mailpit.md) | `mailpit:1025` (SMTP) | `https://mail.pre.localhost` |
 | Loki | [loki.md](servicios/loki.md) | `http://loki:3100` | — (Grafana) |

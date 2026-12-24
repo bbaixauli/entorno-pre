@@ -126,6 +126,8 @@ Desde cualquier contenedor conectado a `infra-shared`:
     prometheus.io/path: /metrics      # opcional
   ```
 
+- **Sondas activas** (blackbox-exporter): label `probe.http: "https://miapp.pre.localhost/health"`
+  o `probe.tcp: "miapp-db:5432"` en el contenedor ([guía](docs/servicios/blackbox-exporter.md)).
 - **OTLP**: logs y métricas a `http://alloy:4318` (HTTP) o `alloy:4317` (gRPC), con
   `service.namespace=<proyecto>` para que lleguen con `compose_project`.
 - **Grafana**: dashboard *Entorno PRE - Resumen* (estado, recursos por contenedor

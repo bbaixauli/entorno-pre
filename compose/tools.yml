@@ -14,10 +14,14 @@ services:
       file: common.yml
       service: base
     profiles: [tools]
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://homepage:3000/"
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
-      HOMEPAGE_ALLOWED_HOSTS: ${DOMAIN:?}
+      # homepage:3000 = sonda interna de blackbox-exporter
+      HOMEPAGE_ALLOWED_HOSTS: ${DOMAIN:?},homepage:3000
       HOMEPAGE_VAR_DOMAIN: ${DOMAIN:?}
       HOMEPAGE_VAR_PROJECT: ${COMPOSE_PROJECT_NAME:-infra}
       LOG_TARGETS: stdout
@@ -40,6 +44,9 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "https://portainer.${DOMAIN:?}/api/system/status"
     restart: unless-stopped
     # Portainer gestiona (crea/para/borra) contenedores: necesita el socket con
     # escritura, no el socket-proxy de solo lectura.
@@ -72,6 +79,9 @@ services:
       file: common.yml
       service: base
     profiles: [tools]
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://dozzle:8080/"
     restart: unless-stopped
     environment:
       DOCKER_HOST: tcp://socket-proxy:2375
@@ -97,6 +107,9 @@ services:
       file: common.yml
       service: base
     profiles: [tools]
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "https://pgadmin.${DOMAIN:?}/misc/ping"
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
@@ -134,6 +147,9 @@ services:
       file: common.yml
       service: base
     profiles: [tools]
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "http://redis-commander:8081/"
     restart: unless-stopped
     environment:
       REDIS_HOST: redis
@@ -157,6 +173,9 @@ services:
     extends:
       file: common.yml
       service: corp
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "https://status.${DOMAIN:?}/"
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}

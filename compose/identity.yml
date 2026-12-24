@@ -12,6 +12,9 @@ services:
     extends:
       file: common.yml
       service: corp-env
+    # Sondas activas (blackbox-exporter, descubiertas por Alloy)
+    labels:
+      probe.http: "https://auth.${DOMAIN:?}/realms/infra"
     restart: unless-stopped
     # --import-realm: importa config/keycloak/import/*-realm.json si el realm no existe
     command: ["start", "--import-realm"]
@@ -35,7 +38,10 @@ services:
       # Health y métricas en el puerto de gestión (9000)
       KC_HEALTH_ENABLED: "true"
       KC_METRICS_ENABLED: "true"
+      # keycloak_user_events_total{realm, client_id, event, error}: logins,
+      # fallos de login, bloqueos por fuerza bruta... (alertas de seguridad)
       KC_EVENT_METRICS_USER_ENABLED: "true"
+      KC_EVENT_METRICS_USER_TAGS: realm,clientId
       # Logs en JSON para Loki
       KC_LOG_CONSOLE_OUTPUT: json
       KC_LOG_LEVEL: ${KEYCLOAK_LOG_LEVEL:-info}

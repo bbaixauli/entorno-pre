@@ -27,7 +27,7 @@ services:
       HTTPS_PROXY: ${HTTPS_PROXY:-}
       http_proxy: ${HTTP_PROXY:-}
       https_proxy: ${HTTPS_PROXY:-}
-      NO_PROXY: &no_proxy localhost,127.0.0.1,::1,.localhost,${DOMAIN:-pre.localhost},.${DOMAIN:-pre.localhost},.infra-shared,.infra-backend,${INFRA_SHARED_SUBNET:-172.30.250.0/24},${INFRA_BACKEND_SUBNET:-172.30.251.0/24},caddy,postgres,redis,rustfs,keycloak,clamav,prometheus,alertmanager,node-exporter,cadvisor,postgres-exporter,redis-exporter,mailpit,loki,alloy,grafana,socket-proxy,homepage,portainer,dozzle,pgadmin,redis-commander,uptime-kuma,${EXTRA_NO_PROXY:-}
+      NO_PROXY: &no_proxy localhost,127.0.0.1,::1,.localhost,${DOMAIN:-pre.localhost},.${DOMAIN:-pre.localhost},.infra-shared,.infra-backend,${INFRA_SHARED_SUBNET:-172.30.250.0/24},${INFRA_BACKEND_SUBNET:-172.30.251.0/24},caddy,postgres,redis,rustfs,keycloak,clamav,prometheus,alertmanager,node-exporter,cadvisor,postgres-exporter,redis-exporter,blackbox-exporter,mailpit,loki,alloy,grafana,socket-proxy,homepage,portainer,dozzle,pgadmin,redis-commander,uptime-kuma,${EXTRA_NO_PROXY:-}
       no_proxy: *no_proxy
       # Go (Grafana, Prometheus, Caddy, Alloy...), OpenSSL, curl, Python, Node
       SSL_CERT_FILE: /certs/ca-bundle.pem

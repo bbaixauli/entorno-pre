@@ -8,7 +8,7 @@ cd "$ROOT_DIR" || exit 1
 step "Docker Compose"
 check "config con profile tools"  compose config --quiet
 check "config sin profiles"       env COMPOSE_PROFILES= docker compose --project-directory "$ROOT_DIR" config --quiet
-check "23 servicios con tools"    test "$(compose config --services | wc -l)" -eq 23
+check "24 servicios con tools"    test "$(compose config --services | wc -l)" -eq 24
 check "rotación de logs en todos los servicios" bash -c \
   "[ \"\$(docker compose --project-directory '$ROOT_DIR' config --format json | jq '[.services[] | select(.logging.options[\"max-size\"] == null)] | length')\" = 0 ]"
 

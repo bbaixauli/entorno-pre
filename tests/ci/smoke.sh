@@ -181,21 +181,26 @@ check "dashboards propios cargados (>= 6)" retry 6 10 dash_count
 # Ejecuta todas las consultas de los paneles (variables sustituidas por "todo")
 # contra Prometheus y Loki a través de Grafana: detecta errores de sintaxis
 dash_queries_ok() {
-  local f="$1" bad=0 ds expr q url
-  while IFS=$'\t' read -r ds expr; do
+  local f="$1" bad=0 ds expr q url end
+  end="$(date +%s)"
+  while IFS=$'\x1f' read -r ds expr; do
     q="$(sed -e 's/\$__range/1h/g; s/\$__auto/1m/g; s/\$__rate_interval/2m/g; s/\$__interval/1m/g' \
              -e 's/\$project/.+/g; s/\$service/.*/g; s/\$level/.*/g; s/\$search//g' <<<"$expr")"
     case "$ds" in
-      prometheus) url="https://grafana.${D}/api/datasources/proxy/uid/prometheus/api/v1/query" ;;
-      loki)       url="https://grafana.${D}/api/datasources/proxy/uid/loki/loki/api/v1/query" ;;
+      prometheus) url="https://grafana.${D}/api/datasources/proxy/uid/prometheus/api/v1/query_range" ;;
+      # Loki no admite consultas de logs instantáneas: siempre query_range
+      loki)       url="https://grafana.${D}/api/datasources/proxy/uid/loki/loki/api/v1/query_range" ;;
       *) continue ;;
     esac
-    if ! https -u "$GRAFANA_AUTH" -G "$url" --data-urlencode "query=$q" --data-urlencode limit=1 | jq -e '.status == "success"' >/dev/null; then
+    if ! https -u "$GRAFANA_AUTH" -G "$url" --data-urlencode "query=$q" --data-urlencode limit=1 \
+        --data-urlencode start=$((end - 600)) --data-urlencode end="$end" --data-urlencode step=60 |
+        jq -e '.status == "success"' >/dev/null 2>&1; then
       echo "falla ($ds): $q"
-      https -u "$GRAFANA_AUTH" -G "$url" --data-urlencode "query=$q" --data-urlencode limit=1 | head -c 300; echo
+      https -u "$GRAFANA_AUTH" -G "$url" --data-urlencode "query=$q" --data-urlencode limit=1 \
+        --data-urlencode start=$((end - 600)) --data-urlencode end="$end" --data-urlencode step=60 | head -c 300; echo
       bad=1
     fi
-  done < <(jq -r '.panels[] | .targets[]? | select(.expr) | [.datasource.uid, (.expr | gsub("\n"; " "))] | @tsv' "$f")
+  done < <(jq -r '.panels[] | .targets[]? | select(.expr) | "\(.datasource.uid)\u001f\(.expr | gsub("\n"; " "))"' "$f")
   return "$bad"
 }
 for f in config/grafana/dashboards/infra/*.json; do

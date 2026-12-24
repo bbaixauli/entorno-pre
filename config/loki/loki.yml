@@ -64,9 +64,27 @@ compactor:
 pattern_ingester:
   enabled: true
 
+# Ruler: reglas sobre logs (config/loki/rules/fake/*.yml, tenant "fake" al no
+# haber autenticación). Las alertas van a Alertmanager y las reglas de
+# registro (record) se envían a Prometheus por remote write.
 ruler:
   alertmanager_url: http://alertmanager:9093
   enable_api: true
+  enable_alertmanager_v2: true
+  rule_path: /loki/ruler-scratch
+  evaluation_interval: 1m
+  poll_interval: 1m
+  storage:
+    type: local
+    local:
+      directory: /etc/loki/rules
+  wal:
+    dir: /loki/ruler-wal
+  remote_write:
+    enabled: true
+    clients:
+      prometheus:
+        url: http://prometheus:9090/api/v1/write
 
 query_range:
   results_cache:

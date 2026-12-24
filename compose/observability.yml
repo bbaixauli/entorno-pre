@@ -55,6 +55,7 @@ services:
       LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-30d}
     volumes:
       - ../config/loki/loki.yml:/etc/loki/loki.yml:ro
+      - ../config/loki/rules:/etc/loki/rules:ro
       - loki_data:/loki
     networks:
       - backend

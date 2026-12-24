@@ -1,0 +1,60 @@
+{{/* =============================================================================
+  Plantillas de notificación del entorno PRE (español)
+  - infra.titulo       asunto / título:  [ACTIVA:2] Alerta · proyecto/servicio (severidad)
+  - infra.texto        cuerpo de los correos (texto plano)
+  - infra.teams.texto  cuerpo de Microsoft Teams (markdown)
+  Enlaces por alerta: logs del proyecto/servicio en Grafana Explore, runbook
+  (anotación runbook_url), dashboard (anotación dashboard = uid) y origen.
+  La URL de Grafana se obtiene de la de Alertmanager (alertmanager. -> grafana.).
+============================================================================= */}}
+
+{{ define "infra.estado" }}{{ if eq .Status "firing" }}ACTIVA{{ else }}RESUELTA{{ end }}{{ end }}
+
+{{ define "infra.titulo" -}}
+[{{ template "infra.estado" . }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .GroupLabels.alertname }}
+{{- with .CommonLabels.compose_project }} · {{ . }}{{ end }}{{ with .CommonLabels.service }}/{{ . }}{{ end }}
+{{- with .CommonLabels.severity }} ({{ . }}){{ end }}
+{{- end }}
+
+{{ define "infra.grafana" }}{{ reReplaceAll "//alertmanager\\." "//grafana." .ExternalURL }}{{ end }}
+
+{{/* URL de Grafana Explore con los logs. Argumento: stringSlice grafana proyecto servicio */}}
+{{ define "infra.logs_url" -}}
+{{ $g := index . 0 }}{{ $q := printf "{compose_project=\"%s\"}" (index . 1) -}}
+{{ with index . 2 }}{{ $q = printf "{compose_project=\"%s\", service=\"%s\"}" (index $ 1) . }}{{ end -}}
+{{ $g }}/explore?schemaVersion=1&orgId=1&panes={{ printf "{\"a\":{\"datasource\":\"loki\",\"queries\":[{\"refId\":\"A\",\"expr\":%q}],\"range\":{\"from\":\"now-1h\",\"to\":\"now\"}}}" $q | urlquery }}
+{{- end }}
+
+{{ define "infra.texto" -}}
+{{ $grafana := reReplaceAll "//alertmanager\\." "//grafana." .ExternalURL -}}
+{{ range .Alerts -}}
+{{ if eq .Status "firing" }}[ACTIVA]{{ else }}[RESUELTA]{{ end }} {{ .Labels.alertname }} ({{ or .Labels.severity "sin severidad" }})
+{{ with .Annotations.summary }}{{ . }}
+{{ end }}{{ with .Annotations.description }}{{ . }}
+{{ end -}}
+Proyecto: {{ or .Labels.compose_project "-" }} · Servicio: {{ or .Labels.service "-" }}{{ with .Labels.instance }} · Instancia: {{ . }}{{ end }}
+Desde: {{ .StartsAt.Local.Format "02/01/2006 15:04:05" }}{{ if eq .Status "resolved" }} · Resuelta: {{ .EndsAt.Local.Format "02/01/2006 15:04:05" }}{{ end }}
+{{ if .Labels.compose_project }}Logs: {{ template "infra.logs_url" (stringSlice $grafana .Labels.compose_project (or .Labels.service "")) }}
+{{ end }}{{ with .Annotations.runbook_url }}Runbook: {{ . }}
+{{ end }}{{ with .Annotations.dashboard }}Dashboard: {{ $grafana }}/d/{{ . }}
+{{ end }}{{ with .GeneratorURL }}Origen: {{ . }}
+{{ end }}
+{{ end -}}
+Alertmanager: {{ .ExternalURL }}
+{{- end }}
+
+{{ define "infra.teams.texto" -}}
+{{ $grafana := reReplaceAll "//alertmanager\\." "//grafana." .ExternalURL -}}
+{{ range .Alerts -}}
+**{{ if eq .Status "firing" }}🔴{{ else }}✅{{ end }} {{ .Labels.alertname }}** ({{ or .Labels.severity "sin severidad" }}){{ with .Annotations.summary }}: {{ . }}{{ end }}
+
+{{ with .Annotations.description }}{{ . }}
+
+{{ end -}}
+Proyecto: **{{ or .Labels.compose_project "-" }}** · Servicio: **{{ or .Labels.service "-" }}**{{ with .Labels.instance }} · Instancia: {{ . }}{{ end }} · Desde: {{ .StartsAt.Local.Format "02/01/2006 15:04:05" }}
+
+{{ if .Labels.compose_project }}[Logs]({{ template "infra.logs_url" (stringSlice $grafana .Labels.compose_project (or .Labels.service "")) }}){{ end }}{{ with .Annotations.runbook_url }} · [Runbook]({{ . }}){{ end }}{{ with .Annotations.dashboard }} · [Dashboard]({{ $grafana }}/d/{{ . }}){{ end }}{{ with .GeneratorURL }} · [Origen]({{ . }}){{ end }}
+
+{{ end -}}
+[Alertmanager]({{ .ExternalURL }})
+{{- end }}

@@ -130,6 +130,11 @@ Desde cualquier contenedor conectado a `infra-shared`:
   o `probe.tcp: "miapp-db:5432"` en el contenedor ([guía](docs/servicios/blackbox-exporter.md)).
 - **OTLP**: logs y métricas a `http://alloy:4318` (HTTP) o `alloy:4317` (gRPC), con
   `service.namespace=<proyecto>` para que lleguen con `compose_project`.
+- **Alertas**: unas 40 alertas de la infraestructura (Prometheus) y de los
+  logs (Loki), con enlaces a los logs y al runbook. Llegan siempre a Mailpit y,
+  activándolos en `.env` (`ALERTS_*`), a **Microsoft Teams**, al **correo
+  corporativo**, a un webhook y a un heartbeat externo
+  ([guía](docs/servicios/alertmanager.md)).
 - **Grafana**: dashboard *Entorno PRE - Resumen* (estado, recursos por contenedor
   y logs filtrables por proyecto). `make dashboards` añade los de la comunidad
   (Node Exporter, cAdvisor, PostgreSQL, Redis).

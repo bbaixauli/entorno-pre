@@ -1,0 +1,24 @@
+# Keycloak (métricas de eventos de usuario: KC_EVENT_METRICS_USER_ENABLED)
+groups:
+  - name: keycloak
+    rules:
+      - alert: KeycloakLoginFailuresHigh
+        expr: sum by (compose_project, service, realm) (increase(keycloak_user_events_total{event="login", error!=""}[10m])) > 20
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} logins fallidos en 10 minutos en el realm {{ $labels.realm }}"
+          description: "Posible ataque de fuerza bruta o problema de credenciales de un cliente."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/keycloak.md#operación-y-problemas-habituales"
+
+      - alert: KeycloakUserLockedOut
+        expr: |
+          sum by (compose_project, service, realm) (
+            increase(keycloak_user_events_total{error=~"user_temporarily_disabled|user_disabled"}[10m])
+            or increase(keycloak_user_events_total{event=~"user_disabled_by_.*lockout"}[10m])
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Usuarios bloqueados por la protección contra fuerza bruta en el realm {{ $labels.realm }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/keycloak.md#operación-y-problemas-habituales"

@@ -133,6 +133,12 @@ Casos particulares:
   evita `/`, `&` y `\` en la contraseña del proxy. Si no hay salida a Internet,
   usa un mirror interno con `CLAMAV_PRIVATE_MIRROR`.
 - **Keycloak** (Java) usa `KC_TRUSTSTORE_PATHS` en lugar del almacén del sistema.
+- **Alertmanager**: Teams, el webhook genérico y el heartbeat salen por
+  `HTTPS_PROXY` (`proxy_from_environment`) y validan con el bundle de CAs. Un
+  webhook interno que no deba pasar por el proxy necesita su host en
+  `EXTRA_NO_PROXY`. El **correo corporativo** (SMTP) no usa el proxy: el
+  servidor de `ALERTS_EMAIL_SMARTHOST` debe ser accesible directamente, y si
+  su certificado lo firma una CA interna, esta debe estar en `certs/corporate/`.
 
 `NO_PROXY` incluye siempre los nombres de los servicios internos, `localhost`,
 `*.localhost`, `*.${DOMAIN}` y lo que añadas en `EXTRA_NO_PROXY`.

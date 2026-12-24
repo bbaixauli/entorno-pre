@@ -1,0 +1,132 @@
+# Cadena de supervisión: Prometheus, Alertmanager, Loki, Alloy, Uptime Kuma
+groups:
+  - name: watchdog
+    rules:
+      # Siempre activa: si deja de llegar al heartbeat externo, algo de la
+      # cadena Prometheus -> Alertmanager -> notificación está roto
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+          compose_project: infra
+          service: alertmanager
+        annotations:
+          summary: "Alerta de control: la cadena de alertas funciona"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alertmanager.md"
+
+  - name: prometheus
+    rules:
+      - alert: PrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Falló la recarga de la configuración de Prometheus"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+
+      - alert: PrometheusRuleEvaluationFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus no puede evaluar reglas del grupo {{ $labels.rule_group }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+
+      - alert: PrometheusStorageNearRetentionSize
+        expr: prometheus_tsdb_storage_blocks_bytes / prometheus_tsdb_retention_limit_bytes > 0.9 and prometheus_tsdb_retention_limit_bytes > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus usa el {{ $value | humanizePercentage }} de PROMETHEUS_RETENTION_SIZE"
+          description: "Los datos más antiguos se borrarán antes de PROMETHEUS_RETENTION_TIME."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+
+  - name: alertmanager
+    rules:
+      - alert: AlertmanagerNotificationsFailing
+        expr: rate(alertmanager_notifications_failed_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager no consigue enviar notificaciones ({{ $labels.integration }})"
+          description: "Revisa la URL o credenciales del canal, el proxy corporativo y las CAs."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alertmanager.md#operación-y-problemas-habituales"
+
+  - name: loki
+    rules:
+      - alert: LokiRequestErrors
+        expr: sum by (compose_project, service, route) (rate(loki_request_duration_seconds_count{status_code=~"5.."}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Loki devuelve errores 5xx en {{ $labels.route }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+
+      - alert: LokiDiscardingLogs
+        expr: sum by (compose_project, service, reason) (increase(loki_discarded_samples_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Loki descarta logs (motivo: {{ $labels.reason }})"
+          description: "Normalmente por superar los límites de ingesta (ingestion_rate_mb, per_stream_rate_limit) o por líneas demasiado antiguas."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+
+  - name: alloy
+    rules:
+      - alert: AlloyComponentUnhealthy
+        expr: sum by (compose_project, service, health_type) (alloy_component_controller_running_components{health_type!="healthy"}) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alloy tiene {{ $value }} componentes en estado {{ $labels.health_type }}"
+          description: "Consulta la UI de Alloy (https://alloy.DOMAIN) para ver el componente y su error."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+
+      - alert: AlloyRemoteWriteFailing
+        expr: sum by (compose_project, service) (rate(prometheus_remote_storage_samples_failed_total[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alloy no consigue enviar métricas a Prometheus"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+
+      - alert: AlloyLogsDropped
+        expr: sum by (compose_project, service) (rate(loki_write_dropped_entries_total[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alloy está descartando logs que no puede enviar a Loki"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+
+      - alert: AlloyOtlpExportFailing
+        expr: |
+          sum by (compose_project, service) (
+            rate(otelcol_exporter_send_failed_metric_points_total[5m])
+            or rate(otelcol_exporter_send_failed_log_records_total[5m])
+          ) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alloy no consigue reenviar datos OTLP a Prometheus o Loki"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+
+  - name: uptime-kuma
+    rules:
+      # Solo si Prometheus lee las métricas de Uptime Kuma (UPTIME_KUMA_API_KEY)
+      - alert: UptimeKumaMonitorDown
+        expr: monitor_status == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Uptime Kuma: {{ $labels.monitor_name }} caído"
+          description: "Monitor {{ $labels.monitor_type }} {{ $labels.monitor_url }}{{ $labels.monitor_hostname }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/uptime-kuma.md"

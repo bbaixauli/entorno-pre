@@ -22,6 +22,7 @@ No hay UI propia ni acceso desde los proyectos: envían a través de Alloy.
 | Fichero / variable | Uso |
 |---|---|
 | `config/loki/loki.yml` | Modo monolítico, almacenamiento en disco, esquema v13 TSDB, retención con el *compactor* |
+| `config/loki/rules/fake/*.yml` | Reglas del *ruler* (alertas y reglas de registro sobre logs) |
 | `LOKI_RETENTION_PERIOD` | 30d (`-config.expand-env=true`) |
 | `LOKI_MEMORY_LIMIT` | 1G |
 
@@ -30,7 +31,8 @@ Ajustes relevantes:
   se guardan como metadatos consultables.
 - `volume_enabled` y `pattern_ingester`: la vista *Logs Drilldown* de Grafana.
 - Límites de ingesta: 16 MB/s en total y 8 MB/s por *stream*.
-- Ruler conectado a Alertmanager (alertas sobre logs).
+- *Ruler* conectado a Alertmanager (alertas sobre logs) y a Prometheus por
+  *remote write* (reglas de registro).
 
 ## Etiquetas disponibles
 
@@ -58,18 +60,54 @@ excluir uno, ponle la label `logging: "false"`. Recomendaciones:
   basta con poco (`max-size: 10m`, `max-file: 3`).
 - Para OTLP, consulta [alloy.md](alloy.md#otlp).
 
-### Alertas sobre logs (ruler)
-Crea las reglas desde Grafana (*Alerting → New alert rule*, datasource Loki),
-que es lo más sencillo, o con ficheros en `/loki/rules/fake/*.yml`:
+### Alertas sobre logs
+Añade un fichero a `config/loki/rules/fake/` (o crea la regla en Grafana, ver
+[grafana.md](grafana.md#alertas)). Ver [Reglas sobre logs](#reglas-sobre-logs-ruler).
+
+## Reglas sobre logs (ruler)
+El *ruler* de Loki evalúa cada minuto las reglas de
+`config/loki/rules/fake/*.yml` (montado en `/etc/loki/rules`; `fake` es el
+*tenant* por defecto cuando no hay autenticación). Detecta los cambios solo en
+un minuto, sin reiniciar.
+
+- **Alertas** (`alert`): se envían directamente a Alertmanager y siguen el
+  mismo enrutado y las mismas plantillas que las de Prometheus.
+- **Reglas de registro** (`record`): convierten una consulta LogQL en una serie
+  que se envía a Prometheus por *remote write*, útil en paneles y en alertas
+  con PromQL.
+
+Incluidas (`infra.yml`):
+
+| Regla | Tipo | Qué hace |
+|---|---|---|
+| `log:lines:rate5m` | record | Líneas por segundo por `compose_project`, `service` y `level` |
+| `log:errors:rate5m` | record | Líneas `error`/`fatal` por segundo por `compose_project` y `service` |
+| `LogErrorRateHigh` | alert (warning) | Más de 50 líneas de error en 5 min, durante 5 min, en cualquier proyecto |
+| `LogOutOfMemory` | alert (warning) | Mensajes de memoria agotada (`out of memory`, `OutOfMemoryError`...) |
+| `PostgresAuthFailures` | alert (warning) | Más de 10 fallos de contraseña en PostgreSQL en 5 min |
+| `ClamavSignaturesOld` | alert (warning) | ClamAV avisa de que sus firmas tienen más de 7 días |
+
+Ejemplo para un proyecto:
 ```yaml
+# config/loki/rules/fake/miapp.yml
 groups:
   - name: miapp-logs
     rules:
-      - alert: MiappErroresFrecuentes
-        expr: sum(count_over_time({compose_project="miapp"} |= "ERROR" [5m])) > 50
-        for: 5m
-        labels: { severity: warning }
+      - alert: MiappPagosFallidos
+        expr: |
+          sum by (compose_project, service) (
+            count_over_time({compose_project="miapp", service="api"} |= "pago rechazado" [10m])
+          ) > 5
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pagos rechazados en miapp"
+          runbook_url: "https://wiki.miempresa.com/miapp/pagos"
 ```
+Agrupa siempre `by (compose_project, service)` para que la alerta se enrute por
+proyecto y lleve el enlace a sus logs. Para comprobar que Loki la ha cargado:
+*Alerting → Alert rules* en Grafana (datasource Loki) o
+`curl http://loki:3100/prometheus/api/v1/rules` desde la red interna.
 
 ## Ejemplos de LogQL
 ```logql
@@ -97,6 +135,8 @@ docker run --rm --network infra-backend grafana/logcli:latest \
 | `429 Too Many Requests` en Alloy | Se superan los límites de ingesta. Sube `ingestion_rate_mb` o reduce el volumen de logs (nivel DEBUG) |
 | `max_query_series` en una consulta | Filtra más (proyecto o servicio) o agrega |
 | Logs antiguos que no aparecen | Ya superaron `LOKI_RETENTION_PERIOD` |
+| Una regla de `rules/fake/` no aparece | Error de sintaxis LogQL: búscalo con `make logs S=loki` (`ruler`). Recuerda que las etiquetas indexadas (`level`, `service`...) van dentro de `{}` |
+| Las series `log:*` no llegan a Prometheus | Revisa en el log de Loki los errores de `remote write` |
 | No hay healthcheck en Compose | La imagen no trae shell. Usa `http://loki:3100/ready` (lo comprueba la CI) |
 
 ## Referencias

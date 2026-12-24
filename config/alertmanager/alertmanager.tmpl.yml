@@ -1,0 +1,141 @@
+# =============================================================================
+# Alertmanager - entorno PRE (PLANTILLA)
+# config/alertmanager/entrypoint.sh genera la configuración real al arrancar
+# (/tmp/alertmanager/alertmanager.yml):
+#   - Los bloques "# >>> canal" ... "# <<< canal" solo se incluyen si el canal
+#     está configurado en .env ("# >>> !canal": solo si NO lo está).
+#   - ${ALERTS_*} se sustituyen por los valores de .env.
+#   - Los secretos (URL de webhooks, contraseña SMTP) se escriben en ficheros
+#     en /tmp/alertmanager y se referencian con *_file.
+# Canales:
+#   mailpit    siempre: todas las alertas (https://mail.DOMAIN)
+#   teams      ALERTS_TEAMS_WEBHOOK_URL (Workflows de Microsoft Teams)
+#   email      ALERTS_EMAIL_TO (correo corporativo)
+#   webhook    ALERTS_WEBHOOK_URL (genérico: Slack, otros sistemas)
+#   heartbeat  ALERTS_HEARTBEAT_URL (recibe la alerta Watchdog periódicamente)
+# Tras cambiar esta plantilla: make am-reload. Tras cambiar .env:
+# make up S=alertmanager (las variables se leen al crear el contenedor)
+# =============================================================================
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertmanager@entorno-pre.local
+  smtp_require_tls: false
+  resolve_timeout: 5m
+
+templates:
+  - /etc/alertmanager/templates/*.tmpl
+
+route:
+  receiver: mailpit
+  group_by: [alertname, compose_project, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Watchdog: siempre activa; demuestra que la cadena de alertas funciona
+    - matchers: [alertname="Watchdog"]
+# >>> heartbeat
+      receiver: heartbeat
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
+# <<< heartbeat
+# >>> !heartbeat
+      receiver: "null"
+# <<< !heartbeat
+# >>> projects
+    # Rutas por proyecto (projects/alertmanager/*.routes.yml)
+    __PROJECT_ROUTES__
+# <<< projects
+# >>> teams
+    - matchers: ['severity=~"${ALERTS_TEAMS_SEVERITIES}"']
+      receiver: teams
+      continue: true
+# <<< teams
+# >>> email
+    - matchers: ['severity=~"${ALERTS_EMAIL_SEVERITIES}"']
+      receiver: corporate-email
+      continue: true
+# <<< email
+# >>> webhook
+    - matchers: ['severity=~"${ALERTS_WEBHOOK_SEVERITIES}"']
+      receiver: webhook
+      continue: true
+# <<< webhook
+    # Todas las alertas llegan siempre a Mailpit
+    - receiver: mailpit
+
+receivers:
+  - name: "null"
+
+  - name: mailpit
+    email_configs:
+      - to: alertas@entorno-pre.local
+        send_resolved: true
+        headers:
+          Subject: '{{ template "infra.titulo" . }}'
+        # Solo texto: el HTML se procesa con html/template, que no admite urlquery
+        html: ""
+        text: '{{ template "infra.texto" . }}'
+
+# >>> teams
+  - name: teams
+    msteamsv2_configs:
+      - webhook_url_file: /tmp/alertmanager/teams-url
+        send_resolved: true
+        title: '{{ template "infra.titulo" . }}'
+        text: '{{ template "infra.teams.texto" . }}'
+        http_config:
+          proxy_from_environment: true
+# <<< teams
+
+# >>> email
+  - name: corporate-email
+    email_configs:
+      - to: "${ALERTS_EMAIL_TO}"
+        from: "${ALERTS_EMAIL_FROM}"
+        smarthost: "${ALERTS_EMAIL_SMARTHOST}"
+        require_tls: ${ALERTS_EMAIL_REQUIRE_TLS}
+# >>> emailauth
+        auth_username: "${ALERTS_EMAIL_USERNAME}"
+        auth_password_file: /tmp/alertmanager/smtp-password
+# <<< emailauth
+        send_resolved: true
+        headers:
+          Subject: '{{ template "infra.titulo" . }}'
+        # Solo texto: el HTML se procesa con html/template, que no admite urlquery
+        html: ""
+        text: '{{ template "infra.texto" . }}'
+# <<< email
+
+# >>> webhook
+  - name: webhook
+    webhook_configs:
+      - url_file: /tmp/alertmanager/webhook-url
+        send_resolved: true
+        http_config:
+          proxy_from_environment: true
+# <<< webhook
+
+# >>> heartbeat
+  - name: heartbeat
+    webhook_configs:
+      - url_file: /tmp/alertmanager/heartbeat-url
+        send_resolved: false
+        http_config:
+          proxy_from_environment: true
+# <<< heartbeat
+
+# >>> projects
+  __PROJECT_RECEIVERS__
+# <<< projects
+
+inhibit_rules:
+  # Una alerta crítica silencia la warning equivalente
+  - source_matchers: [severity="critical"]
+    target_matchers: [severity="warning"]
+    equal: [alertname, compose_project, service, instance]
+  # Si el objetivo no responde, no avisar además de sus síntomas
+  - source_matchers: [alertname="TargetDown"]
+    target_matchers: [severity="warning"]
+    equal: [compose_project, service]

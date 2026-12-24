@@ -1,0 +1,21 @@
+# Las alertas que se creen en Grafana (Alerting > Alert rules) se envían al
+# Alertmanager del entorno. Así todas las alertas, sean de Prometheus, de Loki
+# o de Grafana, salen por los mismos canales (Mailpit, Teams, correo...).
+# Pon a las reglas las etiquetas compose_project y severity para que se
+# enruten igual que las demás.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Alertmanager
+    receivers:
+      - uid: alertmanager-entorno
+        type: prometheus-alertmanager
+        settings:
+          url: http://alertmanager:9093
+        disableResolveMessage: false
+
+policies:
+  - orgId: 1
+    receiver: Alertmanager
+    group_by: [grafana_folder, alertname]

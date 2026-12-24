@@ -1,0 +1,50 @@
+# Disponibilidad: objetivos de scrape y sondas activas (blackbox-exporter)
+groups:
+  - name: targets
+    rules:
+      - alert: TargetDown
+        expr: up{job!="probe"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.instance }}) no responde"
+          description: "Prometheus no puede obtener métricas de {{ $labels.instance }} desde hace más de 2 minutos."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-resumen
+
+  - name: probes
+    rules:
+      # ClamAV tarda varios minutos en arrancar (firmas): tiene su propia regla
+      - alert: EndpointDown
+        expr: probe_success{service!="clamav"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} no responde ({{ $labels.compose_project }}/{{ $labels.service }})"
+          description: "La sonda {{ $labels.module }} de blackbox-exporter falla desde hace más de 3 minutos."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/blackbox-exporter.md#operación-y-problemas-habituales"
+
+      # Certificados de vida larga (externos o de proyectos) a punto de caducar.
+      # Los de la CA interna de Caddy duran 12 h y se renuevan solos: quedan
+      # fuera por el umbral inferior de 1 día.
+      - alert: CertificateExpiringSoon
+        expr: 86400 < (probe_ssl_earliest_cert_expiry - time()) < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "El certificado de {{ $labels.instance }} caduca en {{ $value | humanizeDuration }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/blackbox-exporter.md#operación-y-problemas-habituales"
+
+      # Cualquier certificado con menos de 1 hora: la renovación está fallando
+      - alert: CertificateRenewalFailing
+        expr: (probe_ssl_earliest_cert_expiry - time()) < 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "El certificado de {{ $labels.instance }} caduca en {{ $value | humanizeDuration }}"
+          description: "Si es un certificado de *.DOMAIN, Caddy no está renovando (revisa sus logs y la CA local)."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/caddy.md#operación-y-problemas-habituales"

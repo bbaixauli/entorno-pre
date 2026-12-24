@@ -1,0 +1,37 @@
+# ClamAV (métricas derivadas de sus logs en Alloy y sonda TCP)
+groups:
+  - name: clamav
+    rules:
+      # El contador nace en 1 con la primera detección: se detectan tanto los
+      # incrementos como la aparición de la serie
+      - alert: ClamavVirusDetected
+        expr: |
+          sum by (compose_project, service) (
+            (clamav_detections_total - clamav_detections_total offset 5m) > 0
+            or (clamav_detections_total unless clamav_detections_total offset 5m)
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "ClamAV ha detectado {{ $value }} fichero(s) infectado(s)"
+          description: "Busca en los logs de ClamAV las líneas FOUND para ver la firma y el momento."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+
+      - alert: ClamavDown
+        expr: probe_success{service="clamav"} == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "clamd no acepta conexiones en {{ $labels.instance }}"
+          description: "El primer arranque puede tardar varios minutos (descarga de firmas)."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+
+      - alert: ClamavFreshclamErrors
+        expr: sum by (compose_project, service) (increase(clamav_freshclam_errors_total[2h])) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: "freshclam no consigue actualizar las firmas"
+          description: "Revisa el proxy, la CA corporativa o CLAMAV_PRIVATE_MIRROR."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"

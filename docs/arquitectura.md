@@ -138,9 +138,17 @@ flowchart LR
   a -->|/probe| bb[blackbox-exporter] -->|HTTP/TCP| probe
   otlp[app OTLP · RustFS] --> a2[Alloy] -->|OTLP| p
   logs[logs de ClamAV] --> a3[Alloy stage.metrics] -->|scrape| p
-  p -->|reglas| am[Alertmanager] -->|email| m[Mailpit]
-  g[Grafana] --> p
+  p -->|reglas| am[Alertmanager]
+  l[Loki ruler] -->|alertas sobre logs| am
+  l -->|reglas de registro| p
+  g[Grafana] -->|alertas de Grafana| am
+  am -->|siempre| m[Mailpit]
+  am -.->|opcionales| ch[Teams · correo corporativo · webhook · heartbeat]
 ```
+
+Las alertas de Prometheus, Loki y Grafana salen todas por Alertmanager, que
+las envía siempre a Mailpit y, según la severidad, a los canales activados en
+`.env` ([alertmanager.md](servicios/alertmanager.md)).
 
 Orígenes de métricas de la infraestructura:
 

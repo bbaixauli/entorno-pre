@@ -65,6 +65,18 @@ jobs:
       - name: Preparar entorno (.env y certificados)
         run: make init
 
+      # Todos los canales de alerta activos: Teams, webhook y heartbeat van al
+      # receptor de prueba (ci-receiver, smoke.sh) y el correo corporativo a Mailpit
+      - name: Canales de alerta de prueba
+        run: |
+          set_env() { sed -i "s|^$1=.*|$1=$2|" .env; grep -qx "$1=$2" .env; }
+          set_env ALERTS_TEAMS_WEBHOOK_URL http://ci-receiver:8080/teams
+          set_env ALERTS_WEBHOOK_URL http://ci-receiver:8080/webhook
+          set_env ALERTS_HEARTBEAT_URL http://ci-receiver:8080/heartbeat
+          set_env ALERTS_EMAIL_TO equipo@corp.ci
+          set_env ALERTS_EMAIL_SMARTHOST mailpit:1025
+          set_env ALERTS_EMAIL_REQUIRE_TLS false
+
       - name: Descargar imágenes
         run: |
           for i in 1 2 3; do docker compose pull --quiet && break; echo "reintento $i"; sleep 20; done
@@ -93,6 +105,7 @@ jobs:
         run: |
           docker compose ps -a > ci-ps.txt 2>&1 || true
           docker compose logs --no-color --timestamps > ci-logs.txt 2>&1 || true
+          docker logs ci-receiver > ci-receiver.txt 2>&1 || true
           cat ci-ps.txt
 
       - name: Subir diagnóstico

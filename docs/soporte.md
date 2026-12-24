@@ -46,7 +46,8 @@ a los contenedores.
 | `make trust-ca` | Instrucciones para confiar en la CA local |
 | `make caddy-validate` / `caddy-reload` | Valida el Caddyfile / lo recarga sin cortes |
 | `make prom-check` / `prom-reload` | `promtool check` / recarga de Prometheus |
-| `make am-check` / `am-reload` | `amtool check-config` / recarga de Alertmanager |
+| `make rules-check` | Valida las reglas de Prometheus y ejecuta sus pruebas unitarias (`promtool`) |
+| `make am-check` / `am-reload` | Genera la configuración de Alertmanager desde la plantilla y la valida con `amtool` / además la recarga. Los cambios de canales en `.env` requieren `make up S=alertmanager` |
 | `make dashboards` | Descarga dashboards de grafana.com |
 
 Ejemplos:

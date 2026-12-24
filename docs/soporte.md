@@ -215,8 +215,8 @@ Detalle en [proxy-corporativo.md](proxy-corporativo.md#2-builds).
 
 | Job | Qué comprueba | Script |
 |---|---|---|
-| **lint** | `docker compose config`, `caddy validate`, `promtool`, `amtool`, `alloy validate`/`fmt`, Loki `-verify-config`, JSON (dashboards, realm), número de servicios por profile, `shellcheck` de los scripts | `tests/ci/lint.sh` |
-| **smoke** | Arranca todo salvo ClamAV con `--wait` y prueba cada servicio: salud, HTTPS por Caddy con la CA local, basic auth, OIDC y SSO de Grafana, objetivos de Prometheus y reglas, *scrape* por labels, logs en Loki, OTLP, ACL de Redis, `new-project.sh` (aislamiento e idempotencia) y `backup.sh` | `tests/ci/smoke.sh` |
+| **lint** | `docker compose config`, rotación de logs en todos los servicios, `caddy validate`, `promtool check config` / `check rules` / `test rules`, `amtool` sobre la configuración generada con varias combinaciones de canales, `alloy validate`/`fmt`, Loki `-verify-config`, JSON y `uid` de datasources de los dashboards, número de servicios por profile, `shellcheck`; documentación: enlaces y anclas internos y de los runbooks (`check-links.py`), catálogo de alertas completo en `observabilidad.md` y secciones comunes de las guías | `tests/ci/lint.sh` |
+| **smoke** | Arranca todo salvo ClamAV con `--wait` y prueba cada servicio: salud, HTTPS por Caddy con la CA local, basic auth, OIDC y SSO de Grafana, objetivos, sondas y reglas de Prometheus, *scrape* por labels, logs en Loki (etiquetas, niveles, multilínea, OTLP), dashboards (todas sus consultas), alertas de extremo a extremo (receptor HTTP de prueba `ci-receiver` para Teams, webhook y heartbeat; Mailpit para el correo), ACL de Redis, `new-project.sh` (aislamiento, idempotencia, reglas y avisos del proyecto), `remove-project.sh` y `backup.sh` | `tests/ci/smoke.sh` |
 | | ClamAV con EICAR (`continue-on-error`: el CDN de firmas limita a los *runners*) | `tests/ci/clamav.sh` |
 | **corp-proxy** | Con mitmproxy como proxy con inspección TLS: sin la CA falla y con ella funciona, `NO_PROXY`, freshclam y build con `docker/corp-ca` | `tests/ci/corp-proxy.sh` |
 
@@ -235,4 +235,5 @@ make up && tests/ci/smoke.sh
 
 **Al añadir un servicio**, añade sus comprobaciones a `smoke.sh` (con
 `check "descripción" comando` o `retry`) y, si tiene configuración propia, su
-validación a `lint.sh`.
+validación a `lint.sh`. Para revisar los enlaces de la documentación sin
+Docker: `tests/ci/check-links.py`.

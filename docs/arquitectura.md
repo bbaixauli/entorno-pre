@@ -31,6 +31,7 @@ flowchart TB
     loki[Loki]
     graf[Grafana]
     exp[Exporters<br/>node · cAdvisor · pg · redis]
+    bb[blackbox-exporter<br/>sondas]
     sp[socket-proxy]
     tools[Homepage · Portainer · Dozzle<br/>pgAdmin · Redis Commander · Kuma]
   end
@@ -42,6 +43,8 @@ flowchart TB
   alloy -->|remote write| prom
   alloy --> sp
   prom --> exp
+  alloy -->|sondas| bb
+  loki -->|alertas sobre logs| am
   prom --> am --> mail
   graf --> prom & loki & am
   caddy --> kc & rustfs & graf & prom & am & mail & tools
@@ -292,10 +295,21 @@ variables `*_MEMORY_LIMIT`.
 5. **HTTPS**: `config/caddy/sites/NN-miservicio.caddy` y el alias
    `miservicio.${DOMAIN}` en `compose/proxy.yml` si otros contenedores tienen que
    llegar a la URL pública.
-6. **Supervisión**: job en `config/prometheus/prometheus.yml` si expone métricas
-   (con `compose_project: infra` y `service`); label `probe.http` o `probe.tcp`
-   para su sonda activa;
-   entrada en `config/homepage/services.yaml`.
+6. **Observabilidad** ([observabilidad.md](observabilidad.md)):
+   - Logs: automáticos. Si su formato de nivel no se reconoce, añade un
+     `stage.match` para el servicio en `config/alloy/config.alloy` (como
+     PostgreSQL, Redis o ClamAV); si escribe trazas de varias líneas, la label
+     `logging.multiline: "true"`.
+   - Métricas: job en `config/prometheus/prometheus.yml` si expone `/metrics`
+     (con `compose_project: infra` y `service`), o OTLP a `alloy:4318`.
+   - Sonda: label `probe.http` o `probe.tcp` (y `probe.module` si hace falta).
+   - Alertas: un fichero en `config/prometheus/rules/` con `severity`,
+     `runbook_url` (la sección de problemas habituales de su guía) y
+     `dashboard`, pruebas en `config/prometheus/tests/` (`make rules-check`) y
+     su fila en el catálogo de [observabilidad.md](observabilidad.md#catálogo-de-alertas)
+     (la CI comprueba que no falte).
+   - Homepage: entrada en `config/homepage/services.yaml`.
 7. **Pruebas**: comprobación en `tests/ci/smoke.sh` y, si aplica, validación de
    su configuración en `tests/ci/lint.sh`.
-8. **Documentación**: `docs/servicios/miservicio.md` y su fila en `docs/README.md`.
+8. **Documentación**: `docs/servicios/miservicio.md` con las secciones comunes
+   (la CI comprueba que estén) y su fila en `docs/README.md`.

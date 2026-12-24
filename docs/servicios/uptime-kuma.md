@@ -64,5 +64,22 @@ Teams, Slack, Telegram, *webhook*... Para destinos externos, asigna un proxy.
 *Status Pages → New*: elige los monitores y publícala en
 `https://status.pre.localhost/status/<slug>`.
 
+## Ejemplos
+- Monitor de la API de un proyecto con palabra clave: *HTTP(s) - Keyword*,
+  `https://miapp.pre.localhost/health`, palabra `"status":"UP"`.
+- Monitor de la BBDD de un proyecto: tipo *PostgreSQL* con la `DATABASE_URL`
+  de `projects/miapp.env`.
+- Ver los monitores en Grafana (con `UPTIME_KUMA_API_KEY`):
+  `monitor_status{monitor_name="miapp"}` en Explore, o el dashboard
+  *Entorno PRE - Observabilidad*.
+
+## Operación y problemas habituales
+| Síntoma | Causa / solución |
+|---|---|
+| Un monitor interno falla por el proxy | Los proxies están anulados a propósito; si has asignado un proxy al monitor, quítalo |
+| Error de certificado en un monitor HTTPS | La CA no está en el bundle: cópiala en `certs/corporate/` y ejecuta `make certs` |
+| Alerta `UptimeKumaMonitorDown` | Un monitor está caído. Revisa el detalle en `https://status.pre.localhost` |
+| `TargetDown` del job `uptime-kuma` | La API key se ha borrado o no es válida. Genera otra, actualiza `UPTIME_KUMA_API_KEY` y ejecuta `make up S=prometheus` |
+
 ## Referencias
 - https://github.com/louislam/uptime-kuma/wiki

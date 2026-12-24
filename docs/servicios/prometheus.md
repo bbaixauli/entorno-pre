@@ -157,7 +157,9 @@ make rules-check     # promtool check rules + test rules (también en la CI)
 make prom-reload
 ```
 
-## Ejemplos de PromQL
+## Ejemplos
+Consultas PromQL útiles:
+
 ```promql
 up == 0                                                    # objetivos caídos
 sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[5m]))   # CPU por contenedor

@@ -44,5 +44,12 @@ volumen vacío.
 - Copia de una BBDD: botón derecho en la BBDD → *Backup...* (formato *custom*).
   El fichero queda en el volumen. Descárgalo desde *Tools → Storage Manager*.
 
+## Operación y problemas habituales
+| Síntoma | Causa / solución |
+|---|---|
+| Un cambio en `servers.json` no aparece | Solo se importa con el volumen vacío. Impórtalo a mano (*Tools → Import/Export Servers*) |
+| `password authentication failed` | Usa las credenciales de `projects/<p>.env` o `POSTGRES_ADMIN_PASSWORD`. Los fallos repetidos disparan la alerta `PostgresAuthFailures` |
+| El correo de acceso no es válido | Dominio no admitido: revisa `PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS` |
+
 ## Referencias
 - https://www.pgadmin.org/docs/pgadmin4/latest/container_deployment.html

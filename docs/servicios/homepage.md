@@ -19,15 +19,15 @@ CPU y memoria) y la comprobación de su endpoint de salud.
 | Fichero | Contenido |
 |---|---|
 | `settings.yaml` | Título, tema y disposición de los grupos |
-| `services.yaml` | Tarjetas de servicios: Datos, Identidad y seguridad, Supervisión, Gestión |
+| `services.yaml` | Tarjetas de servicios: Datos, Identidad y seguridad, Supervisión (incluidas las sondas), Gestión |
 | `widgets.yaml` | *Widgets* de cabecera (CPU, memoria y disco del host, búsqueda, fecha) |
-| `bookmarks.yaml` | Enlaces al repositorio y a la documentación |
+| `bookmarks.yaml` | Enlaces a los dashboards de Grafana (Alertas, Logs, Resumen, Observabilidad), al repositorio y a la documentación |
 | `docker.yaml` | Servidor Docker `local` → `socket-proxy:2375` |
 | `custom.css`, `custom.js`, `kubernetes.yaml`, `proxmox.yaml` | Vacíos o mínimos: existen para que Homepage no intente crearlos |
 
 Variables disponibles en los YAML: `{{HOMEPAGE_VAR_DOMAIN}}` y
 `{{HOMEPAGE_VAR_PROJECT}}` (prefijo de los nombres de contenedor).
-`HOMEPAGE_ALLOWED_HOSTS=${DOMAIN}` es obligatorio desde la v1.
+`HOMEPAGE_ALLOWED_HOSTS=${DOMAIN},homepage:3000` es obligatorio desde la v1 (el segundo valor permite la sonda interna de blackbox-exporter).
 
 ## Cómo añadir elementos
 ### Un servicio de un proyecto
@@ -61,6 +61,17 @@ reiniciar.
 ```
 > No escribas contraseñas en los YAML (el repositorio es público): usa
 > `HOMEPAGE_VAR_*` o `HOMEPAGE_FILE_*`.
+
+## Ejemplos
+- Marcadores a los dashboards de Grafana (`bookmarks.yaml`, grupo *Grafana*):
+  Alertas, Logs, Resumen y Observabilidad.
+- Un marcador al dashboard de un proyecto:
+  ```yaml
+  - Proyectos:
+      - Miapp:
+          - icon: mdi-chart-line
+            href: https://grafana.{{HOMEPAGE_VAR_DOMAIN}}/d/miapp
+  ```
 
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |

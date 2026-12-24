@@ -18,7 +18,8 @@ Ver [docs/proxy-corporativo.md](docs/proxy-corporativo.md).
 | [Arquitectura](docs/arquitectura.md) | Componentes, redes, flujos, certificados, persistencia, seguridad y cómo añadir un servicio |
 | [Guías por servicio](docs/README.md#servicios) | Qué es, para qué se usa, configuración, cómo añadir elementos y ejemplos de cada herramienta |
 | [Herramientas de soporte](docs/soporte.md) | Makefile, scripts, `docker/corp-ca` y CI |
-| [Uso desde los proyectos](docs/proyectos.md) | Alta, conexión, HTTPS, logs, métricas y backups |
+| [Uso desde los proyectos](docs/proyectos.md) | Alta, conexión, HTTPS, logs, métricas, alertas y avisos, baja y backups |
+| [Observabilidad](docs/observabilidad.md) | Logs, métricas, sondas, alertas y avisos: etiquetas comunes, catálogo de alertas, canales y límites |
 | [Proxy corporativo y CAs](docs/proxy-corporativo.md) | Docker, builds y contenedores detrás de un proxy con inspección TLS |
 
 ## Requisitos
@@ -161,8 +162,8 @@ Desde cualquier contenedor conectado a `infra-shared`:
 
 | Job | Qué prueba |
 |---|---|
-| Validación | `docker compose config`, shellcheck, JSON y cada configuración con la herramienta oficial de su imagen (`caddy validate`, `promtool`, `amtool`, `loki -verify-config`, `alloy`) |
-| Arranque y pruebas de humo | Entorno completo con `up --wait`: vhosts HTTPS con la CA local y basic auth, targets de Prometheus, logs en Loki (Docker y OTLP), scrape de contenedores etiquetados, realm `infra` y **login SSO real en Grafana**, ACL de Redis, alta de proyecto con su aislamiento, backups y ClamAV con EICAR |
+| Validación | `docker compose config`, shellcheck, JSON, dashboards, cada configuración con la herramienta oficial de su imagen (`caddy validate`, `promtool` con pruebas unitarias de las reglas, `amtool` sobre varias combinaciones de canales, `loki -verify-config`, `alloy`) y la documentación (enlaces y anclas, runbooks, catálogo de alertas, secciones de las guías) |
+| Arranque y pruebas de humo | Entorno completo con `up --wait`: vhosts HTTPS con la CA local y basic auth, targets y sondas, logs en Loki (Docker, OTLP, niveles, multilínea), scrape de contenedores etiquetados, consultas de todos los dashboards, **entrega de alertas** de Prometheus, Loki y de un proyecto a Mailpit, correo corporativo, Teams, webhook y heartbeat, realm `infra` y **login SSO real en Grafana**, ACL de Redis, alta y baja de proyecto, backups y ClamAV con EICAR |
 | Proxy corporativo | mitmproxy como proxy con inspección TLS: sin su CA en `certs/corporate` los contenedores no salen; con ella sí (curl y Go), `NO_PROXY` respeta el tráfico interno, freshclam recibe el proxy y un build con `docker/corp-ca` funciona |
 
 Los scripts están en [`tests/ci/`](tests/ci/). `tests/ci/lint.sh` y `tests/ci/smoke.sh` también se pueden ejecutar en local con el entorno arrancado.

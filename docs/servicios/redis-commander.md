@@ -33,5 +33,12 @@ modificar **todas** las claves de todos los proyectos.
 - Árbol de claves: el separador `:` agrupa `miapp:sesion:42` bajo `miapp → sesion`.
 - Consola: la barra inferior acepta comandos (`TTL miapp:sesion:42`, `SCAN 0 MATCH miapp:* COUNT 100`).
 
+## Operación y problemas habituales
+| Síntoma | Causa / solución |
+|---|---|
+| No conecta tras cambiar `REDIS_ADMIN_PASSWORD` | Las variables se leen al crear el contenedor: `make up S=redis-commander` |
+| `NOPERM` con la conexión de un proyecto | El usuario ACL solo accede a `<proyecto>:*`. Es el comportamiento esperado |
+| Muy lento con muchas claves | Filtra por prefijo en el árbol en lugar de cargar todas las claves |
+
 ## Referencias
 - https://github.com/joeferner/redis-commander

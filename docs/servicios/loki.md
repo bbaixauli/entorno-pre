@@ -113,7 +113,9 @@ impide que Loki cargue **todas** las reglas: valida antes con
 *Alerting → Alert rules* en Grafana (datasource Loki) o
 `curl http://loki:3100/prometheus/api/v1/rules` desde la red interna.
 
-## Ejemplos de LogQL
+## Ejemplos
+Consultas LogQL útiles:
+
 ```logql
 {compose_project="miapp"}                                   # todo un proyecto
 {compose_project="miapp", level=~"error|fatal"}             # errores de un proyecto (contenedores)

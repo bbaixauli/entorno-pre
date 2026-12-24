@@ -104,7 +104,9 @@ modules:
 Reinicia el servicio (`make restart S=blackbox-exporter`) y úsalo con
 `probe.module: http_json_ok`.
 
-## Ejemplos de PromQL
+## Ejemplos
+Consultas PromQL útiles:
+
 ```promql
 probe_success == 0                                          # sondas fallando
 probe_success{compose_project="miapp"}                      # estado de un proyecto

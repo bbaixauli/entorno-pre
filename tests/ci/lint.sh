@@ -18,6 +18,24 @@ check "shellcheck" shellcheck -x -S warning \
   config/alertmanager/entrypoint.sh config/prometheus/entrypoint.sh \
   config/postgres/init/*.sh docker/corp-ca/install-ca.sh
 
+step "Documentación"
+check "enlaces y anclas internos (Markdown y runbooks)" python3 -I tests/ci/check-links.py "$ROOT_DIR"
+check "catálogo de alertas completo en docs/observabilidad.md" bash -c '
+  missing=""
+  for a in $(grep -ho "^ *- alert: [A-Za-z0-9]*" config/prometheus/rules/*.yml config/loki/rules/fake/*.yml | awk "{print \$3}" | sort -u); do
+    grep -q "\`$a\`" docs/observabilidad.md || missing="$missing $a"
+  done
+  [ -z "$missing" ] || { echo "faltan en docs/observabilidad.md:$missing"; exit 1; }'
+
+check "guías de servicios con las secciones comunes" bash -c '
+  bad=""
+  for f in docs/servicios/*.md; do
+    for h in "Qué es" "Para qué se usa aquí" "Acceso" "Configuración" "Cómo añadir elementos" "Ejemplos" "Operación y problemas habituales" "Referencias"; do
+      grep -q "^## $h\$" "$f" || bad="$bad\n$f: falta \"## $h\""
+    done
+  done
+  [ -z "$bad" ] || { printf "%b\n" "$bad"; exit 1; }'
+
 step "JSON"
 for f in config/keycloak/import/*.json config/grafana/dashboards/infra/*.json config/pgadmin/servers.json; do
   check "$f" jq empty "$f"

@@ -135,9 +135,10 @@ Desde cualquier contenedor conectado a `infra-shared`:
   activándolos en `.env` (`ALERTS_*`), a **Microsoft Teams**, al **correo
   corporativo**, a un webhook y a un heartbeat externo
   ([guía](docs/servicios/alertmanager.md)).
-- **Grafana**: dashboard *Entorno PRE - Resumen* (estado, recursos por contenedor
-  y logs filtrables por proyecto). `make dashboards` añade los de la comunidad
-  (Node Exporter, cAdvisor, PostgreSQL, Redis).
+- **Grafana**: dashboards *Entorno PRE* (Resumen, Alertas, Logs, Sondas, ClamAV y
+  Observabilidad) con enlaces de cada gráfica a los logs del mismo servicio.
+  `make dashboards` añade los de la comunidad (Node Exporter, cAdvisor,
+  PostgreSQL, Redis, Caddy, RustFS y Keycloak).
 - **SSO**: en el primer arranque Keycloak importa el realm `infra`, con el cliente
   `grafana` y los grupos `infra-admins`, `infra-editors` e `infra-viewers`.
 

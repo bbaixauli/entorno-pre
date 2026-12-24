@@ -170,6 +170,44 @@ cadvisor_ok() { [[ "$(prom_q 'count(container_memory_working_set_bytes{compose_p
 check "cAdvisor: compose_project y service por contenedor" retry 6 10 cadvisor_ok
 
 # --------------------------------------------------------------------------------
+step "Dashboards de Grafana"
+dash_count() {
+  local n
+  n="$(https -u "$GRAFANA_AUTH" "https://grafana.${D}/api/search?tag=entorno-pre&type=dash-db" | jq length)"
+  [[ "$n" -ge 6 ]] || { echo "dashboards con la etiqueta entorno-pre: $n (esperado >= 6)"; return 1; }
+}
+check "dashboards propios cargados (>= 6)" retry 6 10 dash_count
+
+# Ejecuta todas las consultas de los paneles (variables sustituidas por "todo")
+# contra Prometheus y Loki a través de Grafana: detecta errores de sintaxis
+dash_queries_ok() {
+  local f="$1" bad=0 ds expr q url end
+  end="$(date +%s)"
+  while IFS=$'\x1f' read -r ds expr; do
+    q="$(sed -e 's/\$__range/1h/g; s/\$__auto/1m/g; s/\$__rate_interval/2m/g; s/\$__interval/1m/g' \
+             -e 's/\$project/.+/g; s/\$service/.*/g; s/\$level/.*/g; s/\$search//g' <<<"$expr")"
+    case "$ds" in
+      prometheus) url="https://grafana.${D}/api/datasources/proxy/uid/prometheus/api/v1/query_range" ;;
+      # Loki no admite consultas de logs instantáneas: siempre query_range
+      loki)       url="https://grafana.${D}/api/datasources/proxy/uid/loki/loki/api/v1/query_range" ;;
+      *) continue ;;
+    esac
+    if ! https -u "$GRAFANA_AUTH" -G "$url" --data-urlencode "query=$q" --data-urlencode limit=1 \
+        --data-urlencode start=$((end - 600)) --data-urlencode end="$end" --data-urlencode step=60 |
+        jq -e '.status == "success"' >/dev/null 2>&1; then
+      echo "falla ($ds): $q"
+      https -u "$GRAFANA_AUTH" -G "$url" --data-urlencode "query=$q" --data-urlencode limit=1 \
+        --data-urlencode start=$((end - 600)) --data-urlencode end="$end" --data-urlencode step=60 | head -c 300; echo
+      bad=1
+    fi
+  done < <(jq -r '.panels[] | .targets[]? | select(.expr) | "\(.datasource.uid)\u001f\(.expr | gsub("\n"; " "))"' "$f")
+  return "$bad"
+}
+for f in config/grafana/dashboards/infra/*.json; do
+  check "consultas válidas: $(basename "$f")" dash_queries_ok "$f"
+done
+
+# --------------------------------------------------------------------------------
 step "Keycloak"
 check "issuer del realm infra" bash -c \
   "curl -sS --cacert '$CA' --resolve 'auth.${D}:443:127.0.0.1' https://auth.${D}/realms/infra/.well-known/openid-configuration | jq -e '.issuer == \"https://auth.${D}/realms/infra\"'"

@@ -22,6 +22,13 @@ step "JSON"
 for f in config/keycloak/import/*.json config/grafana/dashboards/infra/*.json config/pgadmin/servers.json; do
   check "$f" jq empty "$f"
 done
+# Dashboards propios: uid únicos y solo datasources provisionados (uid fijos)
+check "dashboards: uid únicos" bash -c \
+  '[ "$(jq -r .uid config/grafana/dashboards/infra/*.json | sort | uniq -d)" = "" ]'
+for f in config/grafana/dashboards/infra/*.json; do
+  check "$f: datasources con uid fijo" bash -c \
+    "[ \"\$(jq -r '[.. | objects | .datasource? | objects | .uid] | unique - [\"prometheus\", \"loki\", \"alertmanager\", \"-- Grafana --\"] | length' '$f')\" = 0 ]"
+done
 check "realm infra con placeholders de entorno" \
   grep -q '"secret": "${GRAFANA_OIDC_CLIENT_SECRET}"' config/keycloak/import/infra-realm.json
 

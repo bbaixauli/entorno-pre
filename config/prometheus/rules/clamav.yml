@@ -16,6 +16,7 @@ groups:
           summary: "ClamAV ha detectado {{ $value }} fichero(s) infectado(s)"
           description: "Busca en los logs de ClamAV las líneas FOUND para ver la firma y el momento."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-clamav
 
       - alert: ClamavDown
         expr: probe_success{service="clamav"} == 0
@@ -26,6 +27,7 @@ groups:
           summary: "clamd no acepta conexiones en {{ $labels.instance }}"
           description: "El primer arranque puede tardar varios minutos (descarga de firmas)."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-clamav
 
       - alert: ClamavFreshclamErrors
         expr: sum by (compose_project, service) (increase(clamav_freshclam_errors_total[2h])) > 2
@@ -35,3 +37,4 @@ groups:
           summary: "freshclam no consigue actualizar las firmas"
           description: "Revisa el proxy, la CA corporativa o CLAMAV_PRIVATE_MIRROR."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-clamav

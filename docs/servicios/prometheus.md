@@ -167,6 +167,8 @@ pg_stat_database_numbackends{datname="miapp"}              # conexiones a la BBD
 redis_connected_clients
 ```
 
+**Dashboards**: *Entorno PRE - Observabilidad* (series, ingesta y evaluación de reglas) y *Entorno PRE - Alertas*.
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

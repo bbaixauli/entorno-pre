@@ -159,6 +159,8 @@ curl -s -X POST http://alloy:4318/v1/metrics -H 'Content-Type: application/json'
 # En Prometheus: prueba_total{job="prueba"}
 ```
 
+**Dashboard**: *Entorno PRE - Observabilidad* (componentes, envíos a Loki y Prometheus, OTLP recibido).
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

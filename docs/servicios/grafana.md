@@ -7,8 +7,9 @@ y exploración de métricas, logs y trazas, con dashboards, alertas y
 
 ## Para qué se usa aquí
 Es la interfaz única de observabilidad del entorno. Trae los datasources
-Prometheus, Loki y Alertmanager ya configurados, el dashboard *Entorno PRE /
-Resumen*, los dashboards de la comunidad, y SSO con Keycloak (realm `infra`).
+Prometheus, Loki y Alertmanager ya configurados, los dashboards propios
+(*Resumen*, *Alertas*, *Logs*, *Sondas*, *ClamAV* y *Observabilidad*), los de
+la comunidad, y SSO con Keycloak (realm `infra`).
 
 ## Acceso
 | Qué | Dirección |
@@ -36,11 +37,45 @@ Roles en SSO, según el claim `roles` del token:
 | `config/grafana/dashboards/community/*.json` | Descargados con `make dashboards` (no se versionan) |
 | `GRAFANA_OIDC_ENABLED` | `false` desactiva el SSO |
 | `GRAFANA_OIDC_CLIENT_SECRET` | Secreto del cliente `grafana` en Keycloak |
-| `GRAFANA_COMMUNITY_DASHBOARDS` | IDs de grafana.com para `make dashboards` (por defecto `1860 14282 9628 763`) |
+| `GRAFANA_COMMUNITY_DASHBOARDS` | IDs de grafana.com o URLs para `make dashboards` (sin definir: la lista por defecto, ver [soporte](../soporte.md#fetch-dashboardssh)) |
 
 Grafana sale a Internet (catálogo de plugins) por el proxy corporativo y
 confía en el bundle de CAs, incluida la CA local para hablar con Keycloak en
 `https://auth.${DOMAIN}`.
+
+## Dashboards
+
+### Propios (carpeta *Entorno PRE*, versionados)
+| Dashboard | UID | Contenido |
+|---|---|---|
+| **Resumen** | `entorno-pre-resumen` | Objetivos caídos, alertas activas, recursos del host, CPU y memoria por servicio, volumen de logs por nivel, errores por servicio y logs filtrables |
+| **Alertas** | `entorno-pre-alertas` | Centro de alertas: activas (Prometheus, Loki y Grafana), detalle con enlace a los logs, histórico, silencios, estado de la cadena (Watchdog) y notificaciones por canal |
+| **Logs** | `entorno-pre-logs` | Logs de todos los proyectos: volumen por nivel, servicios con más errores, errores más frecuentes agrupados por patrón, errores recientes y búsqueda. Variables: proyecto, servicio, nivel y texto |
+| **Sondas** | `entorno-pre-sondas` | blackbox-exporter: estado por sonda, latencia, código HTTP y caducidad de certificados |
+| **ClamAV** | `entorno-pre-clamav` | Estado de clamd, detecciones, actualizaciones y errores de freshclam, ficheros infectados |
+| **Observabilidad** | `entorno-pre-observabilidad` | Autosupervisión: Prometheus (series, ingesta, reglas), Loki (líneas por proyecto, descartes, errores), Alloy (componentes, envíos a Loki y Prometheus, OTLP), Alertmanager y Grafana |
+
+Todos llevan la etiqueta `entorno-pre` y un desplegable *Entorno PRE* para
+saltar de uno a otro conservando el rango de tiempo. Las alertas enlazan a su
+dashboard con la anotación `dashboard`.
+
+### De la comunidad (carpeta *Comunidad*, `make dashboards`)
+Node Exporter Full, cAdvisor, PostgreSQL, Redis, Caddy, RustFS y los dos
+oficiales de Keycloak (*troubleshooting* y *capacity planning*). Se descargan
+y adaptan con [fetch-dashboards.sh](../soporte.md#fetch-dashboardssh).
+
+### Navegar entre métricas y logs
+- **Desde una gráfica**: en los paneles por servicio (CPU, memoria, errores,
+  sondas...) pulsa una serie y elige *Logs de proyecto/servicio*: se abre
+  Explore con `{compose_project="…", service="…"}` y el mismo rango de tiempo.
+- **Desde una tabla** (alertas activas, errores frecuentes, sondas): pulsa en
+  la columna *service*.
+- **Desde una notificación**: los correos y mensajes de Teams incluyen el
+  enlace *Logs* con la misma consulta.
+- **Logs Drilldown** (*Explore → Logs*, `/a/grafana-lokiexplore-app/explore`):
+  volumen, patrones y campos sin escribir LogQL.
+- **Logs en vivo**: abre el panel de logs en Explore (menú del panel →
+  *Explore*) y pulsa *Live*.
 
 ## Cómo añadir elementos
 
@@ -56,9 +91,16 @@ Usa los datasources por `uid`:
 "datasource": { "type": "prometheus", "uid": "prometheus" }
 ```
 
-### Un dashboard de grafana.com
+Para enlazar un panel con los logs de la serie, añade un *data link* con la
+URL de Explore (cópiala de cualquier panel de *Resumen*: *Edit → Data links*),
+que usa `${__field.labels.compose_project}` y `${__field.labels.service}`. Para
+que la variable *Todos* funcione con Loki, el `allValue` de `project` debe ser
+`.+` (Loki rechaza los selectores que aceptan la cadena vacía, como `=~".*"`).
+
+### Un dashboard de la comunidad
 ```bash
-# .env: GRAFANA_COMMUNITY_DASHBOARDS="1860 14282 9628 763 12345"
+# .env (ID de grafana.com o URL de un JSON)
+GRAFANA_COMMUNITY_DASHBOARDS="1860 14282 9628 763 22870 25751 12345 https://raw.githubusercontent.com/org/repo/main/dash.json"
 make dashboards     # descarga y sustituye ${DS_*} por los uid del entorno
 ```
 
@@ -119,6 +161,7 @@ Los silencios se gestionan en *Alerting → Silences* eligiendo el datasource
 |---|---|
 | `Login failed: failed to get token` (SSO) | Grafana no confía en la CA local (ejecuta `make certs` y reinicia), o el secreto no coincide con el del cliente en Keycloak |
 | Usuario SSO entra como `Viewer` | No está en `infra-admins` ni en `infra-editors`, o el *mapper* de roles no está en el *client scope* |
+| Un panel de logs da `queries require at least one regexp or equality matcher...` | La variable *Todos* genera `=~".*"`: pon `allValue: ".+"` en la variable del proyecto |
 | Dashboard de la comunidad sin datos | Las métricas o labels no coinciden con las que espera (algunos asumen `job="node"`, que sí existe aquí) |
 | Una alerta de Grafana no llega a Teams o al correo | Le faltan las labels `severity`/`compose_project`, o el canal no está activo en Alertmanager |
 | Cambios en un datasource que no se aplican | Hace falta reiniciar Grafana. Con `prune: true` se borran los que no están en el fichero |

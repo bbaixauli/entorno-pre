@@ -24,6 +24,7 @@ groups:
         annotations:
           summary: "Falló la recarga de la configuración de Prometheus"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
       - alert: PrometheusRuleEvaluationFailures
         expr: increase(prometheus_rule_evaluation_failures_total[10m]) > 0
@@ -32,6 +33,7 @@ groups:
         annotations:
           summary: "Prometheus no puede evaluar reglas del grupo {{ $labels.rule_group }}"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
       - alert: PrometheusStorageNearRetentionSize
         expr: prometheus_tsdb_storage_blocks_bytes / prometheus_tsdb_retention_limit_bytes > 0.9 and prometheus_tsdb_retention_limit_bytes > 0
@@ -42,6 +44,7 @@ groups:
           summary: "Prometheus usa el {{ $value | humanizePercentage }} de PROMETHEUS_RETENTION_SIZE"
           description: "Los datos más antiguos se borrarán antes de PROMETHEUS_RETENTION_TIME."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
   - name: alertmanager
     rules:
@@ -54,6 +57,7 @@ groups:
           summary: "Alertmanager no consigue enviar notificaciones ({{ $labels.integration }})"
           description: "Revisa la URL o credenciales del canal, el proxy corporativo y las CAs."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alertmanager.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
   - name: loki
     rules:
@@ -65,6 +69,7 @@ groups:
         annotations:
           summary: "Loki devuelve errores 5xx en {{ $labels.route }}"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
       - alert: LokiDiscardingLogs
         expr: sum by (compose_project, service, reason) (increase(loki_discarded_samples_total[10m])) > 0
@@ -74,6 +79,7 @@ groups:
           summary: "Loki descarta logs (motivo: {{ $labels.reason }})"
           description: "Normalmente por superar los límites de ingesta (ingestion_rate_mb, per_stream_rate_limit) o por líneas demasiado antiguas."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
   - name: alloy
     rules:
@@ -86,6 +92,7 @@ groups:
           summary: "Alloy tiene {{ $value }} componentes en estado {{ $labels.health_type }}"
           description: "Consulta la UI de Alloy (https://alloy.DOMAIN) para ver el componente y su error."
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
       - alert: AlloyRemoteWriteFailing
         expr: sum by (compose_project, service) (rate(prometheus_remote_storage_samples_failed_total[5m])) > 0
@@ -95,6 +102,7 @@ groups:
         annotations:
           summary: "Alloy no consigue enviar métricas a Prometheus"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
       - alert: AlloyLogsDropped
         expr: sum by (compose_project, service) (rate(loki_write_dropped_entries_total[5m])) > 0
@@ -104,6 +112,7 @@ groups:
         annotations:
           summary: "Alloy está descartando logs que no puede enviar a Loki"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
       - alert: AlloyOtlpExportFailing
         expr: |
@@ -117,6 +126,7 @@ groups:
         annotations:
           summary: "Alloy no consigue reenviar datos OTLP a Prometheus o Loki"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alloy.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-observabilidad
 
   - name: uptime-kuma
     rules:
@@ -130,3 +140,4 @@ groups:
           summary: "Uptime Kuma: {{ $labels.monitor_name }} caído"
           description: "Monitor {{ $labels.monitor_type }} {{ $labels.monitor_url }}{{ $labels.monitor_hostname }}"
           runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/uptime-kuma.md"
+          dashboard: entorno-pre-observabilidad

@@ -6,7 +6,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "30s",
   "time": {
@@ -30,7 +30,7 @@
         },
         "refresh": 2,
         "includeAll": true,
-        "allValue": ".*",
+        "allValue": ".+",
         "multi": true,
         "current": {
           "text": "All",
@@ -76,7 +76,20 @@
   "annotations": {
     "list": []
   },
-  "links": [],
+  "links": [
+    {
+      "title": "Entorno PRE",
+      "type": "dashboards",
+      "tags": [
+        "entorno-pre"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link"
+    }
+  ],
   "panels": [
     {
       "id": 1,
@@ -126,7 +139,13 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "links": [
+            {
+              "title": "Sondas y objetivos",
+              "url": "/d/entorno-pre-sondas"
+            }
+          ]
         },
         "overrides": []
       },
@@ -175,7 +194,13 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "links": [
+            {
+              "title": "Centro de alertas",
+              "url": "/d/entorno-pre-alertas"
+            }
+          ]
         },
         "overrides": []
       },
@@ -436,7 +461,7 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "CPU por contenedor",
+      "title": "CPU por servicio",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -450,13 +475,19 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name!=\"\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval]))",
-          "legendFormat": "{{name}}"
+          "expr": "sum by (compose_project, service) (rate(container_cpu_usage_seconds_total{name!=\"\", compose_project=~\"$project\", service=~\"$service\"}[$__rate_interval]))",
+          "legendFormat": "{{compose_project}}/{{service}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "links": [
+            {
+              "title": "Logs de ${__field.labels.compose_project}/${__field.labels.service}",
+              "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bcompose_project%3D%5C%22${__field.labels.compose_project}%5C%22%2C%20service%3D%5C%22${__field.labels.service}%5C%22%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D"
+            }
+          ]
         },
         "overrides": []
       },
@@ -478,7 +509,7 @@
     {
       "id": 11,
       "type": "timeseries",
-      "title": "Memoria por contenedor",
+      "title": "Memoria por servicio",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -492,13 +523,19 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (name) (container_memory_working_set_bytes{name!=\"\", container_label_com_docker_compose_project=~\"$project\"})",
-          "legendFormat": "{{name}}"
+          "expr": "sum by (compose_project, service) (container_memory_working_set_bytes{name!=\"\", compose_project=~\"$project\", service=~\"$service\"})",
+          "legendFormat": "{{compose_project}}/{{service}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "links": [
+            {
+              "title": "Logs de ${__field.labels.compose_project}/${__field.labels.service}",
+              "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bcompose_project%3D%5C%22${__field.labels.compose_project}%5C%22%2C%20service%3D%5C%22${__field.labels.service}%5C%22%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D"
+            }
+          ]
         },
         "overrides": []
       },
@@ -533,7 +570,7 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Volumen de logs por servicio",
+      "title": "Volumen de logs por nivel",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -541,14 +578,14 @@
       "gridPos": {
         "x": 0,
         "y": 19,
-        "w": 24,
+        "w": 12,
         "h": 6
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (compose_project, service) (count_over_time({compose_project=~\"$project\"} [$__auto]))",
-          "legendFormat": "{{compose_project}}/{{service}}",
+          "expr": "sum by (level) (count_over_time({compose_project=~\"$project\", service=~\"$service\"} |~ \"(?i)$search\" [$__auto]))",
+          "legendFormat": "{{level}}",
           "queryType": "range"
         }
       ],
@@ -562,13 +599,146 @@
             "fillOpacity": 80
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "debug"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warn"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fatal"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
       }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Errores por servicio",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (compose_project, service) (count_over_time({compose_project=~\"$project\", service=~\"$service\"} | level=~\"error|fatal\" |~ \"(?i)$search\" [$__auto]))",
+          "legendFormat": "{{compose_project}}/{{service}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 80
+          },
+          "links": [
+            {
+              "title": "Logs de ${__field.labels.compose_project}/${__field.labels.service}",
+              "url": "/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bcompose_project%3D%5C%22${__field.labels.compose_project}%5C%22%2C%20service%3D%5C%22${__field.labels.service}%5C%22%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22%7D%7D%7D"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "description": "Pulsa en una serie para abrir sus logs en Explore."
     },
     {
       "id": 14,
       "type": "logs",
-      "title": "Logs (filtra con $project, $service y $search)",
+      "title": "Logs (filtra con proyecto, servicio y texto)",
       "datasource": {
         "type": "loki",
         "uid": "loki"

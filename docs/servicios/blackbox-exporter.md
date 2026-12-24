@@ -119,6 +119,8 @@ docker compose exec grafana wget -qO- \
   'http://blackbox-exporter:9115/probe?module=http_2xx&target=https://auth.pre.localhost/realms/infra&debug=true'
 ```
 
+**Dashboard**: *Entorno PRE - Sondas* (estado por sonda, latencia, código HTTP y caducidad de certificados).
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

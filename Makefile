@@ -87,7 +87,7 @@ am-check: ## Genera y valida la configuración de Alertmanager (amtool)
 	$(COMPOSE) exec alertmanager sh /etc/alertmanager/entrypoint.sh render
 	$(COMPOSE) exec alertmanager amtool check-config /tmp/alertmanager/alertmanager.yml
 
-dashboards: certs ## Descarga dashboards de grafana.com (GRAFANA_COMMUNITY_DASHBOARDS)
+dashboards: certs ## Descarga dashboards de la comunidad: grafana.com o URLs (GRAFANA_COMMUNITY_DASHBOARDS)
 	@scripts/fetch-dashboards.sh
 
 # Los canales (ALERTS_* de .env) se leen al crear el contenedor: si cambias

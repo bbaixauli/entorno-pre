@@ -48,7 +48,7 @@ a los contenedores.
 | `make prom-check` / `prom-reload` | `promtool check` / recarga de Prometheus |
 | `make rules-check` | Valida las reglas de Prometheus y ejecuta sus pruebas unitarias (`promtool`) |
 | `make am-check` / `am-reload` | Genera la configuración de Alertmanager desde la plantilla y la valida con `amtool` / además la recarga. Los cambios de canales en `.env` requieren `make up S=alertmanager` |
-| `make dashboards` | Descarga dashboards de grafana.com |
+| `make dashboards` | Descarga dashboards de la comunidad (grafana.com o URLs) |
 
 Ejemplos:
 ```bash
@@ -129,11 +129,32 @@ incluye Prometheus, Loki ni ClamAV (datos regenerables). La restauración se
 describe en [proyectos.md](proyectos.md#copias-de-seguridad).
 
 ### fetch-dashboards.sh
-Descarga dashboards de grafana.com (por defecto `GRAFANA_COMMUNITY_DASHBOARDS`)
-a `config/grafana/dashboards/community/`. Sustituye los `${DS_*}` por los `uid`
-fijos de los datasources y usa el proxy y el bundle de CAs del `.env`.
+Descarga dashboards de la comunidad a `config/grafana/dashboards/community/`
+(no se versionan). Cada fuente puede ser un **ID de grafana.com** o la **URL de
+un JSON** (por ejemplo, un dashboard publicado en GitHub). Sin argumentos usa
+`GRAFANA_COMMUNITY_DASHBOARDS` o, si no está definida, la lista por defecto:
+
+| Fuente | Dashboard |
+|---|---|
+| 1860 | Node Exporter Full |
+| 14282 | cAdvisor |
+| 9628 | PostgreSQL |
+| 763 | Redis |
+| 22870 | Caddy |
+| 25751 | RustFS (OTLP) |
+| keycloak/keycloak-grafana-dashboard | Keycloak *troubleshooting* y *capacity planning* (oficiales) |
+
+Adaptaciones automáticas:
+- `${DS_*}` y las variables de tipo datasource pasan a los `uid` fijos
+  (`prometheus`, `loki`).
+- La variable `namespace` de los dashboards pensados para Kubernetes se
+  convierte en una constante vacía (aquí las series no tienen esa label).
+- Ajustes concretos de labels (job de RustFS y de Keycloak), en `PATCHES`.
+
+Usa el proxy y el bundle de CAs del `.env`.
 ```bash
 scripts/fetch-dashboards.sh 1860 763
+scripts/fetch-dashboards.sh https://raw.githubusercontent.com/org/repo/main/dashboard.json
 ```
 
 ## docker/corp-ca: CAs en imágenes propias

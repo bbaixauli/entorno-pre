@@ -58,6 +58,7 @@ tests:
               summary: "https://grafana.pre.localhost/api/health no responde (infra/grafana)"
               description: "La sonda http_2xx de blackbox-exporter falla desde hace más de 3 minutos."
               runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/blackbox-exporter.md#operación-y-problemas-habituales"
+              dashboard: entorno-pre-sondas
       - eval_time: 5m
         alertname: ClamavDown
         exp_alerts: []
@@ -93,6 +94,7 @@ tests:
               summary: "ClamAV ha detectado 1 fichero(s) infectado(s)"
               description: "Busca en los logs de ClamAV las líneas FOUND para ver la firma y el momento."
               runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+              dashboard: entorno-pre-clamav
       - eval_time: 15m
         alertname: ClamavVirusDetected
         exp_alerts: []

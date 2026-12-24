@@ -96,6 +96,8 @@ const { isInfected, viruses } = await clam.scanStream(readableStream);
 ```
 Java/Spring: [`xyz.capybara:clamav-client`](https://github.com/cdarras/clamav-client).
 
+**Dashboard**: *Entorno PRE - ClamAV* (estado de clamd, detecciones, actualizaciones de firmas y ficheros infectados).
+
 ## Operación y problemas habituales
 | Síntoma | Causa / solución |
 |---|---|

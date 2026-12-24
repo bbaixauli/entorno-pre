@@ -13,6 +13,13 @@ certs/corporate/*
 projects/*
 !projects/.gitkeep
 
+# Observabilidad de cada proyecto (scripts/new-project.sh): reglas, objetivos
+# y receptores de avisos, que pueden incluir URLs de webhooks
+config/prometheus/rules/project-*.yml
+config/prometheus/scrape.d/project-*.yml
+config/loki/rules/fake/project-*.yml
+config/alertmanager/projects/
+
 # Copias de seguridad
 backups/
 

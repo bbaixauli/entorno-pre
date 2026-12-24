@@ -49,10 +49,14 @@ validate: init ## Valida la sintaxis de Compose
 	@$(COMPOSE) config --quiet && echo "docker compose config: OK"
 
 # --- Proyectos y copias de seguridad ----------------------------------------------
-.PHONY: new-project backup
-new-project: ## Alta de un proyecto (BBDD, Redis, S3, realm): make new-project NAME=miapp
-	@test -n "$(NAME)" || { echo "Uso: make new-project NAME=<proyecto>"; exit 1; }
-	@scripts/new-project.sh $(NAME)
+.PHONY: new-project remove-project backup
+new-project: ## Alta de un proyecto (BBDD, Redis, S3, realm, reglas y avisos): make new-project NAME=miapp [ARGS="--alerts-email x@y"]
+	@test -n "$(NAME)" || { echo "Uso: make new-project NAME=<proyecto> [ARGS=...]"; exit 1; }
+	@scripts/new-project.sh $(NAME) $(ARGS)
+
+remove-project: ## Retira la configuración de un proyecto (reglas, avisos, vhost) sin borrar datos
+	@test -n "$(NAME)" || { echo "Uso: make remove-project NAME=<proyecto>"; exit 1; }
+	@scripts/remove-project.sh $(NAME)
 
 backup: ## Copia de seguridad en backups/<fecha>/
 	@scripts/backup.sh
@@ -77,8 +81,9 @@ caddy-reload: caddy-validate ## Recarga la configuración de Caddy sin cortes
 prom-check: ## Valida la configuración y reglas de Prometheus (promtool)
 	$(COMPOSE) exec prometheus promtool check config /etc/prometheus/prometheus.yml
 
-rules-check: ## Valida las reglas de Prometheus y ejecuta sus pruebas unitarias (promtool)
+rules-check: ## Valida las reglas de Prometheus (promtool, con pruebas unitarias) y de Loki (incluidas las de proyectos)
 	$(COMPOSE) exec prometheus sh -c 'promtool check rules /etc/prometheus/rules/*.yml && promtool test rules /etc/prometheus/tests/*.yml'
+	@scripts/check-loki-rules.sh
 
 prom-reload: prom-check ## Recarga la configuración de Prometheus
 	$(COMPOSE) exec prometheus wget -q -Y off -O /dev/null --post-data='' http://127.0.0.1:9090/-/reload && echo "Prometheus recargado"

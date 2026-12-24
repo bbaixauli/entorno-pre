@@ -41,11 +41,13 @@ make ps          # estado
 ## Alta de un proyecto
 
 ```bash
-make new-project NAME=miapp   # BBDD + usuario Redis + bucket S3 + realm Keycloak
+make new-project NAME=miapp   # BBDD + usuario Redis + bucket S3 + realm Keycloak + reglas de alerta
 cat projects/miapp.env        # credenciales listas para el env_file del proyecto
+make new-project NAME=miapp ARGS="--alerts-email equipo@miempresa.com"   # avisos propios (también --alerts-teams)
+make remove-project NAME=miapp   # baja de su configuración (los datos se borran a mano)
 ```
 
-Guía completa (red compartida, HTTPS, logs, métricas, OTLP, baja y backups):
+Guía completa (red compartida, HTTPS, logs, métricas, OTLP, alertas y avisos, baja y backups):
 [docs/proyectos.md](docs/proyectos.md). Copias de seguridad: `make backup`.
 
 ## Estructura

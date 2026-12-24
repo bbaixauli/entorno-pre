@@ -17,7 +17,7 @@ limpiar imágenes.
 ## Configuración
 | Elemento | Detalle |
 |---|---|
-| Socket | Monta `/var/run/docker.sock` **con escritura** (`-H unix:///var/run/docker.sock`): es el único servicio con ese privilegio |
+| Socket | Monta `DOCKER_SOCKET` (por defecto `/var/run/docker.sock`; con Podman, su socket) **con escritura** (`-H unix:///var/run/docker.sock`): es el único servicio con ese privilegio |
 | Contraseña inicial | Secret de Compose `portainer_admin_password`, que sale de la variable `PORTAINER_ADMIN_PASSWORD` (`--admin-password-file`) |
 | Datos | Volumen `portainer_data` (usuarios, ajustes) |
 | Proxy y CA | `extends: corp`, para consultar registros y plantillas a través del proxy corporativo |

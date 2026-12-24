@@ -203,5 +203,7 @@ habituales: [alertmanager.md](servicios/alertmanager.md#canales).
   reinicia Alloy (las consultas con `increase()` lo tienen en cuenta).
 - **Uptime Kuma**: sus métricas solo se recogen si se crea una API key
   (`UPTIME_KUMA_API_KEY`).
+- **Podman rootless**: sin cAdvisor no hay métricas por contenedor ni las
+  alertas `Container*` ([podman.md](podman.md#diferencias-con-docker)).
 - **Retención**: 30 días de logs (`LOKI_RETENTION_PERIOD`) y 30 días o 20 GB de
   métricas (`PROMETHEUS_RETENTION_*`). No se incluyen en `make backup`.

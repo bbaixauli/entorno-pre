@@ -31,7 +31,7 @@ services:
       TIMEOUT_CLIENT: "60"
       TIMEOUT_SERVER: "60"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
     networks:
       - backend
     deploy:

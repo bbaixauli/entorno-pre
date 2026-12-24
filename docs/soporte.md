@@ -11,13 +11,14 @@ a los contenedores.
 ├── .env.example              # todas las variables (make env → .env)
 ├── Makefile                  # punto de entrada de las operaciones
 ├── compose/                  # un fichero por grupo de servicios
-│   └── common.yml            # servicios base corp / corp-env (proxy + CAs)
+│   ├── common.yml            # servicios base corp / corp-env (proxy + CAs)
+│   └── podman.yml            # override para Podman rootless (COMPOSE_FILE)
 ├── config/<servicio>/        # configuración montada en cada contenedor
 ├── certs/
 │   ├── corporate/            # CAs corporativas (no versionadas)
 │   ├── local/                # CA local root.{crt,key} (generada, no versionada)
 │   └── generated/            # ca-bundle.pem (generado)
-├── scripts/                  # init-env, certs, trust-ca, new-project, remove-project, backup, fetch-dashboards, check-loki-rules
+├── scripts/                  # init-env, certs, trust-ca, new-project, remove-project, backup, fetch-dashboards, check-loki-rules, podman-check
 ├── projects/                 # <proyecto>.env con credenciales y bajas (no versionado)
 ├── backups/                  # salida de make backup (no versionado)
 ├── docker/corp-ca/           # instalar CAs en builds de imágenes propias
@@ -49,6 +50,7 @@ a los contenedores.
 | `make prom-check` / `prom-reload` | `promtool check` / recarga de Prometheus |
 | `make rules-check` | Valida las reglas de Prometheus (`promtool`, con pruebas unitarias) y las de Loki ([check-loki-rules.sh](#check-loki-rulessh)), incluidas las de los proyectos |
 | `make am-check` / `am-reload` | Genera la configuración de Alertmanager desde la plantilla y la valida con `amtool` / además la recarga. Los cambios de canales en `.env` requieren `make up S=alertmanager` |
+| `make podman-check` | Comprueba que el host está listo para Podman rootless ([podman.md](podman.md)) |
 | `make dashboards` | Descarga dashboards de la comunidad (grafana.com o URLs) |
 
 Ejemplos:
@@ -125,6 +127,16 @@ scripts/remove-project.sh <proyecto>      # make remove-project NAME=<proyecto>
 Mueve a `projects/<proyecto>.baja-<fecha>/` las reglas, objetivos de scrape,
 avisos y vhost de Caddy del proyecto, y recarga Prometheus, Alertmanager y
 Caddy. No borra datos (ver [proyectos.md](proyectos.md#5-baja-de-un-proyecto)).
+
+### podman-check.sh
+```bash
+scripts/podman-check.sh      # make podman-check
+```
+Comprueba, sin cambiar nada, que el host puede arrancar el entorno con Podman
+rootless: versión, cgroups v2 con `memory`, sesión systemd y linger, socket de
+la API, CLI `docker` y `docker compose` apuntando a Podman, `COMPOSE_FILE` con
+`compose/podman.yml`, `ip_unprivileged_port_start` y puertos del host libres.
+Para cada problema indica el comando que lo corrige. Ver [podman.md](podman.md).
 
 ### check-loki-rules.sh
 ```bash
@@ -218,6 +230,7 @@ Detalle en [proxy-corporativo.md](proxy-corporativo.md#2-builds).
 | **lint** | `docker compose config`, rotación de logs en todos los servicios, `caddy validate`, `promtool check config` / `check rules` / `test rules`, `amtool` sobre la configuración generada con varias combinaciones de canales, `alloy validate`/`fmt`, Loki `-verify-config`, JSON y `uid` de datasources de los dashboards, número de servicios por profile, `shellcheck`; documentación: enlaces y anclas internos y de los runbooks (`check-links.py`), catálogo de alertas completo en `observabilidad.md` y secciones comunes de las guías | `tests/ci/lint.sh` |
 | **smoke** | Arranca todo salvo ClamAV con `--wait` y prueba cada servicio: salud, HTTPS por Caddy con la CA local, basic auth, OIDC y SSO de Grafana, objetivos, sondas y reglas de Prometheus, *scrape* por labels, logs en Loki (etiquetas, niveles, multilínea, OTLP), dashboards (todas sus consultas), alertas de extremo a extremo (receptor HTTP de prueba `ci-receiver` para Teams, webhook y heartbeat; Mailpit para el correo), ACL de Redis, `new-project.sh` (aislamiento, idempotencia, reglas y avisos del proyecto), `remove-project.sh` y `backup.sh` | `tests/ci/smoke.sh` |
 | | ClamAV con EICAR (`continue-on-error`: el CDN de firmas limita a los *runners*) | `tests/ci/clamav.sh` |
+| **podman** | Podman rootless en el runner (sysctl, delegación de cgroups, linger, `podman.socket`), `make podman-check`, arranque con `compose/podman.yml` y las mismas pruebas de humo | `tests/ci/smoke.sh` |
 | **corp-proxy** | Con mitmproxy como proxy con inspección TLS: sin la CA falla y con ella funciona, `NO_PROXY`, freshclam y build con `docker/corp-ca` | `tests/ci/corp-proxy.sh` |
 
 - `tests/ci/lib.sh` define `check`, `retry`, `summary` y `https` (curl con

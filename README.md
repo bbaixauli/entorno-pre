@@ -21,10 +21,11 @@ Ver [docs/proxy-corporativo.md](docs/proxy-corporativo.md).
 | [Uso desde los proyectos](docs/proyectos.md) | Alta, conexión, HTTPS, logs, métricas, alertas y avisos, baja y backups |
 | [Observabilidad](docs/observabilidad.md) | Logs, métricas, sondas, alertas y avisos: etiquetas comunes, catálogo de alertas, canales y límites |
 | [Proxy corporativo y CAs](docs/proxy-corporativo.md) | Docker, builds y contenedores detrás de un proxy con inspección TLS |
+| [Podman rootless](docs/podman.md) | Arrancar el entorno con Podman en lugar de Docker: requisitos, pasos y diferencias |
 
 ## Requisitos
 
-- Docker Engine 26+ y Docker Compose v2.30+ (se usan `include`, `extends` entre ficheros y `secrets` desde variables de entorno)
+- Docker Engine 26+ y Docker Compose v2.30+ (se usan `include`, `extends` entre ficheros y `secrets` desde variables de entorno), **o Podman rootless** 4.9+ con el mismo `docker compose` contra su API: ver [docs/podman.md](docs/podman.md) y `make podman-check`
 - `openssl`, `bash` y `make` en el host
 - ~8 GB de RAM libres para el entorno completo (ClamAV consume ~1,5 GB)
 
@@ -164,6 +165,7 @@ Desde cualquier contenedor conectado a `infra-shared`:
 |---|---|
 | Validación | `docker compose config`, shellcheck, JSON, dashboards, cada configuración con la herramienta oficial de su imagen (`caddy validate`, `promtool` con pruebas unitarias de las reglas, `amtool` sobre varias combinaciones de canales, `loki -verify-config`, `alloy`) y la documentación (enlaces y anclas, runbooks, catálogo de alertas, secciones de las guías) |
 | Arranque y pruebas de humo | Entorno completo con `up --wait`: vhosts HTTPS con la CA local y basic auth, targets y sondas, logs en Loki (Docker, OTLP, niveles, multilínea), scrape de contenedores etiquetados, consultas de todos los dashboards, **entrega de alertas** de Prometheus, Loki y de un proyecto a Mailpit, correo corporativo, Teams, webhook y heartbeat, realm `infra` y **login SSO real en Grafana**, ACL de Redis, alta y baja de proyecto, backups y ClamAV con EICAR |
+| Podman rootless | El mismo arranque y las mismas pruebas de humo con Podman rootless y `compose/podman.yml` |
 | Proxy corporativo | mitmproxy como proxy con inspección TLS: sin su CA en `certs/corporate` los contenedores no salen; con ella sí (curl y Go), `NO_PROXY` respeta el tráfico interno, freshclam recibe el proxy y un build con `docker/corp-ca` funciona |
 
 Los scripts están en [`tests/ci/`](tests/ci/). `tests/ci/lint.sh` y `tests/ci/smoke.sh` también se pueden ejecutar en local con el entorno arrancado.

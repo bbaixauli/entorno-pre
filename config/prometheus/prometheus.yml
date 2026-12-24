@@ -62,10 +62,17 @@ scrape_configs:
           service: node-exporter
 
   # Métricas por contenedor: compose_project y service salen de las labels de
-  # Docker de cada contenedor (no del exporter)
+  # Docker de cada contenedor (no del exporter). Se descubre por DNS: con
+  # Podman (compose/podman.yml) cAdvisor no existe y no aparece como caído.
   - job_name: cadvisor
-    static_configs:
-      - targets: ["cadvisor:8080"]
+    dns_sd_configs:
+      - names: [cadvisor]
+        type: A
+        port: 8080
+        refresh_interval: 30s
+    relabel_configs:
+      - target_label: instance
+        replacement: cadvisor:8080
     metric_relabel_configs:
       - source_labels: [container_label_com_docker_compose_project]
         regex: (.+)

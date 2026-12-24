@@ -17,6 +17,24 @@ out="$(unhealthy)"
 if [[ -z "$out" ]]; then ok "todos los servicios running/healthy"; PASSED=$((PASSED + 1))
 else printf '%s ✘ %s servicios con problemas:\n%s\n' "$C_ERR" "$C_OFF" "$out"; FAILED=$((FAILED + 1)); fi
 
+# Receptor HTTP de prueba para los canales de alerta (Teams, webhook y heartbeat
+# apuntan a él en la CI): registra la ruta y el cuerpo de cada POST. Se arranca
+# al principio para que reciba el Watchdog mientras corren las demás pruebas.
+docker rm -f ci-receiver >/dev/null 2>&1
+docker run -d --name ci-receiver --network infra-backend --entrypoint python3 \
+  "$(image_of pgadmin)" -u -c '
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        print(self.path, body.decode("utf-8", "replace").replace("\n", " "), flush=True)
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(b"{}")
+    def log_message(self, *args):
+        pass
+http.server.HTTPServer(("", 8080), H).serve_forever()
+' >/dev/null
+
 # --------------------------------------------------------------------------------
 step "Proxy HTTPS (Caddy + CA local)"
 check "http -> https (308)"                 expect_code 308 "http://${D}/"
@@ -47,8 +65,8 @@ targets_ok() {
   [[ "$total" -ge 13 && "$down" == "0" ]] || { echo "targets: $total, caídos: $down"; https -u "$BASIC_AUTH" -G "https://prometheus.${D}/api/v1/query" --data-urlencode 'query=up == 0' | jq -c '.data.result[].metric'; return 1; }
 }
 check "todos los targets up (>= 13)" retry 20 10 targets_ok
-check "reglas de alerta cargadas (6 grupos)" bash -c \
-  "test \"\$(curl -sS --cacert '$CA' --resolve 'prometheus.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://prometheus.${D}/api/v1/rules | jq '.data.groups | length')\" -ge 6"
+check "reglas de alerta cargadas (17 grupos)" bash -c \
+  "test \"\$(curl -sS --cacert '$CA' --resolve 'prometheus.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://prometheus.${D}/api/v1/rules | jq '.data.groups | length')\" -ge 17"
 
 # Contenedor de "proyecto" con labels de scrape -> Alloy -> remote write
 docker run -d --rm --name ci-metrics --network infra-shared \
@@ -224,6 +242,76 @@ if [[ -f "$P" ]]; then
   check "new-project.sh es idempotente" scripts/new-project.sh demo
   check "credenciales reutilizadas" bash -c '[ "$1" = "$(grep -v "^#" "$2")" ]' _ "$before" "$P"
 fi
+
+# --------------------------------------------------------------------------------
+step "Alertas: reglas, canales y entrega"
+received() { docker logs ci-receiver 2>&1 | grep -q "^$1 .*$2" || { echo "sin $2 en $1"; docker logs ci-receiver 2>&1 | cut -c1-200 | tail -5; return 1; }; }
+am_config_has() {
+  https -u "$BASIC_AUTH" "https://alertmanager.${D}/api/v2/status" | jq -r .config.original | grep -q "$1" ||
+    { echo "la configuración de Alertmanager no contiene: $1"; return 1; }
+}
+check "alertmanager: canal Teams activo"        am_config_has 'name: teams'
+check "alertmanager: canal correo corporativo"  am_config_has 'name: corporate-email'
+check "alertmanager: canal webhook activo"      am_config_has 'name: webhook'
+check "alertmanager: secretos fuera de la configuración" bash -c \
+  "! curl -sS --cacert '$CA' --resolve 'alertmanager.${D}:443:127.0.0.1' -u '$BASIC_AUTH' https://alertmanager.${D}/api/v2/status | grep -q ci-receiver"
+check "Watchdog entregado al heartbeat" retry 30 10 received /heartbeat Watchdog
+check "grafana: punto de contacto Alertmanager provisionado" bash -c \
+  "curl -sS --cacert '$CA' --resolve 'grafana.${D}:443:127.0.0.1' -u '$GRAFANA_AUTH' https://grafana.${D}/api/v1/provisioning/contact-points | jq -e 'any(.[]; .name == \"Alertmanager\")'"
+
+# Regla temporal de Prometheus que dispara en el acto
+cat > config/prometheus/rules/ci-test.yml <<'YAML'
+groups:
+  - name: ci-test
+    rules:
+      - alert: CITestAlert
+        expr: vector(1)
+        labels: {severity: critical, compose_project: ci, service: ci}
+        annotations: {summary: "Alerta de prueba de la CI"}
+YAML
+check "prometheus: recarga con la regla de prueba" compose exec -T prometheus \
+  wget -q -Y off -O /dev/null --post-data='' http://127.0.0.1:9090/-/reload
+
+# Regla temporal de Loki sobre un contenedor que escribe errores
+cat > config/loki/rules/fake/ci-test.yml <<'YAML'
+groups:
+  - name: ci-test
+    interval: 1m
+    rules:
+      - alert: CILogAlert
+        expr: sum by (compose_project, service) (count_over_time({compose_project="ci-logs", level="error"}[5m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "Alerta de prueba de la CI desde logs"}
+YAML
+docker run -d --rm --name ci-logs --network none \
+  -l com.docker.compose.project=ci-logs -l com.docker.compose.service=app \
+  "$(image_of redis)" sh -c 'while true; do echo "ERROR fallo de prueba de la CI"; sleep 5; done' >/dev/null
+
+check "mailpit: CITestAlert recibida"                  retry 30 10 mail_ge 'subject:CITestAlert to:alertas@entorno-pre.local' 1
+check "correo corporativo: CITestAlert (critical)"     retry 6 10 mail_ge 'subject:CITestAlert to:equipo@corp.ci' 1
+mail_text() {
+  local id
+  id="$(https -u "$BASIC_AUTH" -G "https://mail.${D}/api/v1/search" --data-urlencode "query=$1" | jq -r '.messages[0].ID // empty')"
+  [[ -n "$id" ]] && https -u "$BASIC_AUTH" "https://mail.${D}/api/v1/message/${id}" | jq -r .Text
+}
+check "correo: enlace a los logs en Grafana" bash -c \
+  'grep -q "grafana\\.$1/explore" <<<"$2" && grep -q "^Logs: " <<<"$2"' _ "$D" "$(mail_text subject:CITestAlert)"
+check "teams: CITestAlert recibida"                    retry 6 10 received /teams CITestAlert
+check "webhook: CITestAlert recibida"                  retry 6 10 received /webhook CITestAlert
+loki_rules_ok() {
+  local n
+  n="$(https -u "$GRAFANA_AUTH" "https://grafana.${D}/api/datasources/proxy/uid/loki/prometheus/api/v1/rules" |
+    jq '[.data.groups[].name] | length')"
+  [[ "$n" -ge 3 ]] || { echo "grupos de reglas en Loki: $n (esperado >= 3)"; return 1; }
+}
+check "loki: reglas cargadas (infra + prueba)"         retry 12 10 loki_rules_ok
+check "loki: reglas de registro en Prometheus (remote write)" retry 18 10 prom_ge 'count(log:lines:rate5m)' 1
+check "loki: alerta sobre logs entregada (CILogAlert)" retry 30 10 mail_ge 'subject:CILogAlert' 1
+no_mail() { ! mail_ge "$@" >/dev/null; }
+check "correo corporativo: warning NO enviada"         no_mail 'subject:CILogAlert to:equipo@corp.ci' 1
+docker rm -f ci-logs >/dev/null 2>&1
+rm -f config/prometheus/rules/ci-test.yml config/loki/rules/fake/ci-test.yml
+compose exec -T prometheus wget -q -Y off -O /dev/null --post-data='' http://127.0.0.1:9090/-/reload
 
 # --------------------------------------------------------------------------------
 step "Copia de seguridad"

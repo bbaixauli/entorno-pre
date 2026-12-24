@@ -1,0 +1,58 @@
+# Reglas del ruler de Loki (LogQL). El tenant es "fake" porque Loki funciona
+# sin autenticación (auth_enabled: false), de ahí el nombre del directorio.
+#
+# - record: series calculadas a partir de logs; se envían a Prometheus por
+#   remote write y se pueden usar en paneles y en reglas de Prometheus.
+# - alert: alertas sobre logs; Loki las envía directamente a Alertmanager con
+#   las mismas etiquetas (compose_project, service, severity) que el resto.
+#
+# Se recargan solas (poll_interval: 1m). Validación: make rules-check.
+groups:
+  - name: logs-registro
+    interval: 1m
+    rules:
+      - record: log:lines:rate5m
+        expr: sum by (compose_project, service, level) (rate({compose_project=~".+"}[5m]))
+
+      - record: log:errors:rate5m
+        expr: sum by (compose_project, service) (rate({compose_project=~".+", level=~"error|fatal"}[5m]))
+
+  - name: logs-alertas
+    interval: 1m
+    rules:
+      - alert: LogErrorRateHigh
+        expr: sum by (compose_project, service) (count_over_time({compose_project=~".+", level=~"error|fatal"}[5m])) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.compose_project }}/{{ $labels.service }} escribe muchos errores en el log"
+          description: "Más de 50 líneas de error en 5 minutos de forma sostenida ({{ $value }} en la última ventana)."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+
+      - alert: LogOutOfMemory
+        expr: sum by (compose_project, service) (count_over_time({compose_project=~".+"} |~ "(?i)(out of memory|outofmemoryerror|cannot allocate memory)" [5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.compose_project }}/{{ $labels.service }} informa de falta de memoria"
+          description: "El log contiene mensajes de memoria agotada. Revisa el límite de memoria del contenedor."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/loki.md#operación-y-problemas-habituales"
+
+      - alert: PostgresAuthFailures
+        expr: sum by (compose_project, service) (count_over_time({service="postgres"} |= "password authentication failed" [5m])) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: "Muchos fallos de autenticación en PostgreSQL"
+          description: "{{ $value }} intentos fallidos en 5 minutos: credenciales antiguas en algún proyecto o un intento de acceso."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/postgres.md#operación-y-problemas-habituales"
+
+      - alert: ClamavSignaturesOld
+        expr: sum by (compose_project, service) (count_over_time({service="clamav"} |= "older than 7 days" [1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Las firmas de ClamAV tienen más de 7 días"
+          description: "freshclam no está actualizando. Revisa el proxy, la CA corporativa o CLAMAV_PRIVATE_MIRROR."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"

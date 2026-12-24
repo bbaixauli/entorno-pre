@@ -1,0 +1,153 @@
+# Pruebas unitarias de las reglas de alerta: make rules-check
+#   promtool test rules /etc/prometheus/tests/*.yml
+rule_files:
+  - ../rules/targets.yml
+  - ../rules/containers.yml
+  - ../rules/keycloak.yml
+  - ../rules/clamav.yml
+  - ../rules/observability.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: objetivo caído
+    interval: 1m
+    input_series:
+      - series: 'up{job="loki", instance="loki:3100", compose_project="infra", service="loki"}'
+        values: "0x10"
+      - series: 'up{job="probe", instance="https://x", compose_project="infra", service="x"}'
+        values: "0x10"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: loki
+              instance: loki:3100
+              compose_project: infra
+              service: loki
+            exp_annotations:
+              summary: "loki (loki:3100) no responde"
+              description: "Prometheus no puede obtener métricas de loki:3100 desde hace más de 2 minutos."
+              runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/prometheus.md#operación-y-problemas-habituales"
+              dashboard: entorno-pre-resumen
+
+  - name: sonda fallando (ClamAV tiene su propia regla)
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="probe", instance="https://grafana.pre.localhost/api/health", module="http_2xx", compose_project="infra", service="grafana"}'
+        values: "0x10"
+      - series: 'probe_success{job="probe", instance="clamav:3310", module="tcp_connect", compose_project="infra", service="clamav"}'
+        values: "0x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: probe
+              instance: https://grafana.pre.localhost/api/health
+              module: http_2xx
+              compose_project: infra
+              service: grafana
+            exp_annotations:
+              summary: "https://grafana.pre.localhost/api/health no responde (infra/grafana)"
+              description: "La sonda http_2xx de blackbox-exporter falla desde hace más de 3 minutos."
+              runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/blackbox-exporter.md#operación-y-problemas-habituales"
+      - eval_time: 5m
+        alertname: ClamavDown
+        exp_alerts: []
+
+  - name: certificados de 12 h de la CA interna de Caddy (sin alerta)
+    interval: 1m
+    input_series:
+      # A las 2 h el certificado caduca en 12 h (7200 + 43200)
+      - series: 'probe_ssl_earliest_cert_expiry{job="probe", instance="https://grafana.pre.localhost/", compose_project="infra", service="grafana"}'
+        values: "50400x200"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: CertificateExpiringSoon
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: CertificateRenewalFailing
+        exp_alerts: []
+
+  - name: virus detectado (incluida la primera detección)
+    interval: 1m
+    input_series:
+      - series: 'clamav_detections_total{compose_project="infra", service="clamav", container="infra-clamav-1", stream="stdout"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ClamavVirusDetected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              compose_project: infra
+              service: clamav
+            exp_annotations:
+              summary: "ClamAV ha detectado 1 fichero(s) infectado(s)"
+              description: "Busca en los logs de ClamAV las líneas FOUND para ver la firma y el momento."
+              runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/clamav.md#operación-y-problemas-habituales"
+      - eval_time: 15m
+        alertname: ClamavVirusDetected
+        exp_alerts: []
+
+  - name: usuario bloqueado por fuerza bruta en Keycloak
+    interval: 1m
+    input_series:
+      - series: 'keycloak_user_events_total{event="login", error="user_temporarily_disabled", realm="demo", client_id="demo", compose_project="infra", service="keycloak"}'
+        values: "0 0 0 1 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KeycloakUserLockedOut
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              compose_project: infra
+              service: keycloak
+              realm: demo
+            exp_annotations:
+              summary: "Usuarios bloqueados por la protección contra fuerza bruta en el realm demo"
+              runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/keycloak.md#operación-y-problemas-habituales"
+
+  - name: contenedor de infra desaparecido
+    interval: 1m
+    input_series:
+      # Visto hasta el minuto 5 (container_last_seen = marca de tiempo en segundos)
+      - series: 'container_last_seen{name="infra-dozzle-1", compose_project="infra", service="dozzle"}'
+        values: "0+60x5"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ContainerDisappeared
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ContainerDisappeared
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: infra-dozzle-1
+              compose_project: infra
+              service: dozzle
+            exp_annotations:
+              summary: "El contenedor infra-dozzle-1 ya no está en marcha"
+              description: "cAdvisor no lo ve desde hace 5m 0s. Si se ha parado a propósito, la alerta desaparece sola en una hora."
+              runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/arquitectura.md"
+
+  - name: watchdog siempre activa
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              compose_project: infra
+              service: alertmanager
+            exp_annotations:
+              summary: "Alerta de control: la cadena de alertas funciona"
+              runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/alertmanager.md"

@@ -1,0 +1,12 @@
+# Mailpit (MP_ENABLE_PROMETHEUS). El buzón no se llena: al llegar a
+# MAILPIT_MAX_MESSAGES borra los correos más antiguos.
+groups:
+  - name: mailpit
+    rules:
+      - alert: MailpitSmtpRejected
+        expr: increase(mailpit_smtp_rejected_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mailpit ha rechazado {{ $value | humanize }} correos en 10 minutos"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/mailpit.md#operación-y-problemas-habituales"

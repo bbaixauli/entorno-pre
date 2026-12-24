@@ -15,6 +15,7 @@ check "rotación de logs en todos los servicios" bash -c \
 step "Scripts"
 check "shellcheck" shellcheck -x -S warning \
   scripts/*.sh tests/ci/*.sh config/clamav/entrypoint.sh \
+  config/alertmanager/entrypoint.sh config/prometheus/entrypoint.sh \
   config/postgres/init/*.sh docker/corp-ca/install-ca.sh
 
 step "JSON"
@@ -36,9 +37,33 @@ check "promtool check config (+ reglas)" docker run --rm --quiet \
   -v "$ROOT_DIR/config/prometheus:/etc/prometheus:ro" --entrypoint promtool \
   "$(image_of prometheus)" check config /etc/prometheus/prometheus.yml
 
-check "amtool check-config" docker run --rm --quiet \
-  -v "$ROOT_DIR/config/alertmanager:/etc/alertmanager:ro" --entrypoint amtool \
-  "$(image_of alertmanager)" check-config /etc/alertmanager/alertmanager.yml
+check "promtool check rules" docker run --rm --quiet \
+  -v "$ROOT_DIR/config/prometheus:/etc/prometheus:ro" --entrypoint sh \
+  "$(image_of prometheus)" -c 'promtool check rules /etc/prometheus/rules/*.yml'
+
+check "promtool test rules (pruebas unitarias)" docker run --rm --quiet \
+  -v "$ROOT_DIR/config/prometheus:/etc/prometheus:ro" --entrypoint sh \
+  "$(image_of prometheus)" -c 'promtool test rules /etc/prometheus/tests/*.yml'
+
+# Alertmanager: la configuración se genera al arrancar a partir de la plantilla
+# y de los canales de .env; se valida generada con varias combinaciones
+am_check() {
+  docker run --rm --quiet --entrypoint sh \
+    -v "$ROOT_DIR/config/alertmanager:/etc/alertmanager:ro" \
+    -v "$ROOT_DIR/tests/ci/fixtures/alertmanager:/ci-projects:ro" "$@" \
+    "$(image_of alertmanager)" -c \
+    'sh /etc/alertmanager/entrypoint.sh render && amtool check-config /tmp/alertmanager/alertmanager.yml'
+}
+check "amtool: solo Mailpit" am_check
+check "amtool: todos los canales y proyectos" am_check \
+  -e ALERTS_TEAMS_WEBHOOK_URL=https://teams.example/webhook \
+  -e ALERTS_EMAIL_TO=equipo@example.com -e ALERTS_EMAIL_SMARTHOST=smtp.example.com:587 \
+  -e ALERTS_EMAIL_USERNAME=usuario -e ALERTS_EMAIL_PASSWORD=secreto \
+  -e ALERTS_WEBHOOK_URL=https://hooks.example/a -e ALERTS_HEARTBEAT_URL=https://hb.example/b \
+  -e ALERTMANAGER_PROJECTS_DIR=/ci-projects
+check "amtool: correo sin autenticación" am_check \
+  -e ALERTS_EMAIL_TO=equipo@example.com -e ALERTS_EMAIL_SMARTHOST=smtp.example.com:25 \
+  -e ALERTS_EMAIL_REQUIRE_TLS=false
 
 check "loki -verify-config" docker run --rm --quiet \
   -v "$ROOT_DIR/config/loki/loki.yml:/etc/loki/loki.yml:ro" \

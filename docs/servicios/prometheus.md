@@ -27,7 +27,8 @@ Los proyectos **no** acceden directamente: envían a Alloy.
 | Fichero / variable | Uso |
 |---|---|
 | `config/prometheus/prometheus.yml` | Jobs de *scrape*, Alertmanager, `external_labels: {environment: pre}` |
-| `config/prometheus/rules/*.yml` | Reglas de alerta (y de *recording*) |
+| `config/prometheus/rules/*.yml` | Reglas de alerta, un fichero por área |
+| `config/prometheus/tests/*.yml` | Pruebas unitarias de las reglas (`promtool test rules`) |
 | `config/prometheus/entrypoint.sh` | Activa los scrapes opcionales en `/tmp/scrape.d` antes de arrancar (`scrape_config_files`) |
 | `config/prometheus/optional/*.yml` | Jobs opcionales: `uptime-kuma.yml` si hay `UPTIME_KUMA_API_KEY` |
 | `PROMETHEUS_RETENTION_TIME` / `_SIZE` | 30d / 20GB: se aplica el primer límite que se alcance |
@@ -52,16 +53,32 @@ Opciones activas: `--web.enable-remote-write-receiver`,
 `--web.enable-otlp-receiver`, `--web.enable-lifecycle` (recarga por HTTP) y
 `--web.external-url=https://prometheus.${DOMAIN}` (enlaces de las alertas).
 
-Alertas incluidas (`rules/infra.yml`):
+## Reglas de alerta
+Todas llevan `severity` (`critical`, `warning` o `none` para `Watchdog`),
+`compose_project` y `service`, y las anotaciones `summary`, `description`,
+`runbook_url` (la sección de problemas habituales de la guía del servicio) y,
+si procede, `dashboard`. Alertmanager las enruta por severidad y proyecto
+([alertmanager.md](alertmanager.md)).
 
-| Grupo | Alertas |
+| Fichero | Alertas |
 |---|---|
-| targets | `TargetDown` |
-| host | `HostHighCpu`, `HostMemoryLow`, `HostDiskSpaceLow`, `HostDiskSpaceCritical` |
-| containers | `ContainerRestarting`, `ContainerMemoryNearLimit` |
-| postgres | `PostgresDown`, `PostgresTooManyConnections`, `PostgresDeadlocks` |
-| redis | `RedisDown`, `RedisMemoryHigh`, `RedisRejectedConnections` |
-| monitoring | `PrometheusConfigReloadFailed`, `AlertmanagerNotificationsFailing` |
+| `targets.yml` | `TargetDown` (un *scrape* falla), `EndpointDown` (una sonda falla 3 min), `CertificateExpiringSoon` (< 14 días), `CertificateRenewalFailing` (< 1 h: Caddy no renueva) |
+| `host.yml` | `HostHighCpu`, `HostMemoryLow`, `HostDiskSpaceLow`, `HostDiskSpaceCritical` |
+| `containers.yml` | `ContainerRestarting`, `ContainerOomKilled`, `ContainerMemoryNearLimit`, `ContainerDisappeared` (un contenedor de la infraestructura deja de existir) |
+| `postgres.yml` | `PostgresDown`, `PostgresTooManyConnections`, `PostgresDeadlocks` |
+| `redis.yml` | `RedisDown`, `RedisMemoryHigh`, `RedisRejectedConnections` |
+| `caddy.yml` | `CaddyHigh5xxRate`, `CaddyUpstreamErrors` (por vhost) |
+| `keycloak.yml` | `KeycloakLoginFailuresHigh`, `KeycloakUserLockedOut` |
+| `rustfs.yml` | `RustfsHighErrorRate`, `RustfsDrivesOffline` |
+| `clamav.yml` | `ClamavVirusDetected`, `ClamavDown`, `ClamavFreshclamErrors` |
+| `mailpit.yml` | `MailpitSmtpRejected` |
+| `observability.yml` | `Watchdog` (siempre activa: heartbeat), `PrometheusConfigReloadFailed`, `PrometheusRuleEvaluationFailures`, `PrometheusStorageNearRetentionSize`, `AlertmanagerNotificationsFailing`, `LokiRequestErrors`, `LokiDiscardingLogs`, `AlloyComponentUnhealthy`, `AlloyRemoteWriteFailing`, `AlloyLogsDropped`, `AlloyOtlpExportFailing`, `UptimeKumaMonitorDown` |
+
+Las alertas sobre **logs** (muchos errores, falta de memoria, fallos de
+autenticación en PostgreSQL, firmas de ClamAV antiguas) las evalúa Loki; ver
+[loki.md](loki.md#reglas-sobre-logs-ruler). Sus reglas de registro
+(`log:lines:rate5m`, `log:errors:rate5m`) llegan a Prometheus por *remote
+write* y se pueden usar en PromQL.
 
 ## Cómo añadir elementos
 
@@ -101,15 +118,40 @@ groups:
     rules:
       - alert: MiappErrores5xx
         expr: |
-          sum(rate(http_server_requests_seconds_count{job="miapp-api", status=~"5.."}[5m]))
-            / sum(rate(http_server_requests_seconds_count{job="miapp-api"}[5m])) > 0.05
+          sum by (compose_project, service) (rate(http_server_requests_seconds_count{compose_project="miapp", status=~"5.."}[5m]))
+            / sum by (compose_project, service) (rate(http_server_requests_seconds_count{compose_project="miapp"}[5m])) > 0.05
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: "miapp-api: más del 5 % de respuestas 5xx"
+          summary: "{{ $labels.service }}: más del 5 % de respuestas 5xx"
+          description: "Valor actual: {{ $value | humanizePercentage }}"
+          runbook_url: "https://wiki.miempresa.com/miapp/runbook"
+```
+Conserva `compose_project` y `service` en el `by (...)`: con ellos se enruta la
+alerta y se construye el enlace a los logs.
+
+Las pruebas unitarias van en `config/prometheus/tests/` (formato de
+[`promtool test rules`](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)):
+```yaml
+rule_files:
+  - ../rules/miapp.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{compose_project="miapp", service="api", status="500"}'
+        values: '0+10x20'
+      - series: 'http_server_requests_seconds_count{compose_project="miapp", service="api", status="200"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MiappErrores5xx
+        exp_alerts:
+          - exp_labels: {severity: warning, compose_project: miapp, service: api}
 ```
 ```bash
+make rules-check     # promtool check rules + test rules (también en la CI)
 make prom-reload
 ```
 
@@ -131,6 +173,8 @@ redis_connected_clients
 | Un objetivo aparece `DOWN` en *Status → Targets* | Puerto o red incorrectos. El error se ve en la propia página |
 | No llegan las métricas de un proyecto | Revisa las labels, la red `infra-shared` y la UI de Alloy (`prometheus.scrape.containers`) |
 | `out of order samples` en remote write | Hay dos emisores con la misma serie. Revisa los `job`/`instance` duplicados |
+| Una regla no aparece en *Status → Rules* | Error de sintaxis: `make rules-check`. La recarga falla y salta `PrometheusConfigReloadFailed` |
+| Una alerta no llega a un canal | Mira en *Alerts* si está `firing` y en Alertmanager a qué receptor va (`amtool config routes test`) |
 | Disco lleno | Baja `PROMETHEUS_RETENTION_SIZE`. Busca las series con más cardinalidad en *Status → TSDB Status* |
 
 ## Referencias

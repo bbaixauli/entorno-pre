@@ -1,0 +1,27 @@
+# Caddy (métricas por host: metrics { per_host })
+groups:
+  - name: caddy
+    rules:
+      - alert: CaddyHigh5xxRate
+        expr: |
+          (
+            sum by (compose_project, service, host) (rate(caddy_http_request_duration_seconds_count{code=~"5.."}[5m]))
+              / sum by (compose_project, service, host) (rate(caddy_http_request_duration_seconds_count[5m]))
+          ) > 0.05
+          and sum by (compose_project, service, host) (rate(caddy_http_request_duration_seconds_count[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: {{ $value | humanizePercentage }} de respuestas 5xx"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/caddy.md#operación-y-problemas-habituales"
+
+      - alert: CaddyUpstreamErrors
+        expr: sum by (compose_project, service, host) (rate(caddy_http_request_duration_seconds_count{code=~"502|503|504"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: el backend no responde (502/503/504)"
+          description: "Caddy no consigue respuesta del servicio de {{ $labels.host }}. Comprueba que el contenedor está en marcha y en la red infra-shared."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/caddy.md#operación-y-problemas-habituales"

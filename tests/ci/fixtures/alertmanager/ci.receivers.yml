@@ -1,0 +1,5 @@
+# Fragmento de receptores de un proyecto de prueba
+- name: proyecto-ci
+  webhook_configs:
+    - url: http://ci-receiver:8080/proyecto
+      send_resolved: true

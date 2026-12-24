@@ -1,0 +1,29 @@
+# Redis (redis-exporter)
+groups:
+  - name: redis
+    rules:
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis no está disponible"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/redis.md#operación-y-problemas-habituales"
+
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.9 and redis_memory_max_bytes > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis al {{ $value | humanizePercentage }} de maxmemory"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/redis.md#operación-y-problemas-habituales"
+
+      - alert: RedisRejectedConnections
+        expr: increase(redis_rejected_connections_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis está rechazando conexiones"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/redis.md#operación-y-problemas-habituales"

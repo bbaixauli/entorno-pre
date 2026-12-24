@@ -1,0 +1,48 @@
+# Host (node-exporter)
+groups:
+  - name: host
+    rules:
+      - alert: HostHighCpu
+        expr: 100 * (1 - avg by (compose_project, service, instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU del host al {{ $value | humanize }}%"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/exporters.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-resumen
+
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memoria disponible del host por debajo del 10%"
+          description: "Disponible: {{ $value | humanizePercentage }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/exporters.md#operación-y-problemas-habituales"
+          dashboard: entorno-pre-resumen
+
+      - alert: HostDiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Poco espacio en {{ $labels.mountpoint }}"
+          description: "Libre: {{ $value | humanizePercentage }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/exporters.md#operación-y-problemas-habituales"
+
+      - alert: HostDiskSpaceCritical
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"} < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Espacio casi agotado en {{ $labels.mountpoint }}"
+          description: "Libre: {{ $value | humanizePercentage }}"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/exporters.md#operación-y-problemas-habituales"

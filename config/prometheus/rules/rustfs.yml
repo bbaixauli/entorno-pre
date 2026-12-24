@@ -1,0 +1,26 @@
+# RustFS (métricas OTLP vía Alloy)
+groups:
+  - name: rustfs
+    rules:
+      - alert: RustfsHighErrorRate
+        expr: |
+          (
+            sum by (compose_project, service) (rate(rustfs_http_server_failures_total{status_class=~"5.*|server.*"}[5m]))
+              / sum by (compose_project, service) (rate(rustfs_http_server_requests_total[5m]))
+          ) > 0.05
+          and sum by (compose_project, service) (rate(rustfs_http_server_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RustFS: {{ $value | humanizePercentage }} de peticiones con error 5xx"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/rustfs.md#operación-y-problemas-habituales"
+
+      - alert: RustfsDrivesOffline
+        expr: rustfs_cluster_health_drives_offline_count > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "RustFS tiene {{ $value }} discos fuera de línea"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/servicios/rustfs.md#operación-y-problemas-habituales"

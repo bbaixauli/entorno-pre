@@ -1,0 +1,4 @@
+# Fragmento de rutas de un proyecto de prueba (formato de projects/alertmanager)
+- matchers: [compose_project="ci"]
+  receiver: proyecto-ci
+  continue: true

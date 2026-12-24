@@ -70,6 +70,15 @@ prom_ge() {
   awk -v v="$v" -v m="$2" 'BEGIN { exit !(v + 0 >= m + 0) }' || { echo "$1 = $v (esperado >= $2)"; return 1; }
 }
 
+# mail_ge <búsqueda Mailpit> <mínimo> -> éxito si hay al menos <mínimo> correos
+# (sintaxis de búsqueda: https://mailpit.axllent.org/docs/usage/search-filters/)
+mail_ge() {
+  local n
+  n="$(https -u "$BASIC_AUTH" -G "https://mail.${DOMAIN}/api/v1/search" --data-urlencode "query=$1" |
+    jq -r '.messages_count // 0')"
+  [[ "$n" -ge "$2" ]] || { echo "correos para '$1': $n (esperado >= $2)"; return 1; }
+}
+
 # expect_code <código(s) regex> <url> [opciones curl]
 expect_code() {
   local want="$1" url="$2" got; shift 2

@@ -1,0 +1,47 @@
+# Contenedores (cAdvisor; compose_project y service salen de sus labels)
+groups:
+  - name: containers
+    rules:
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{name!=""}[15m]) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: "El contenedor {{ $labels.name }} se está reiniciando"
+          description: "{{ $value }} reinicios en 15 minutos."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/arquitectura.md"
+          dashboard: entorno-pre-resumen
+
+      - alert: ContainerOomKilled
+        expr: increase(container_oom_events_total{name!=""}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} se ha quedado sin memoria (OOM)"
+          description: "El kernel ha matado procesos del contenedor por superar su límite de memoria. Sube su límite (*_MEMORY_LIMIT) o revisa su consumo."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/arquitectura.md#8-recursos"
+          dashboard: entorno-pre-resumen
+
+      - alert: ContainerMemoryNearLimit
+        expr: |
+          (container_memory_working_set_bytes{name!=""}
+            / container_spec_memory_limit_bytes{name!=""}) > 0.9
+          and container_spec_memory_limit_bytes{name!=""} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} usa el {{ $value | humanizePercentage }} de su límite de memoria"
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/arquitectura.md#8-recursos"
+          dashboard: entorno-pre-resumen
+
+      # Contenedor de la infraestructura que ha dejado de existir (parado o
+      # eliminado). Se evalúa durante la hora siguiente a su desaparición.
+      - alert: ContainerDisappeared
+        expr: (time() - max_over_time(container_last_seen{compose_project="infra", name!=""}[1h])) > 120
+        labels:
+          severity: warning
+        annotations:
+          summary: "El contenedor {{ $labels.name }} ya no está en marcha"
+          description: "cAdvisor no lo ve desde hace {{ $value | humanizeDuration }}. Si se ha parado a propósito, la alerta desaparece sola en una hora."
+          runbook_url: "https://github.com/bbaixauli/entorno-pre/blob/main/docs/arquitectura.md"

@@ -58,14 +58,29 @@ services:
     labels:
       probe.http: "http://alertmanager:9093/-/healthy"
     restart: unless-stopped
+    # Genera la configuración (plantilla + canales de .env) y arranca
+    # /bin/alertmanager --config.file=/tmp/alertmanager/alertmanager.yml
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
     command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
       - --web.external-url=https://alertmanager.${DOMAIN:?}
       # Nodo único: sin clúster
       - --cluster.listen-address=
     environment:
       TZ: ${TZ:-UTC}
+      # Canales de notificación (vacío = desactivado); ver docs/servicios/alertmanager.md
+      ALERTS_TEAMS_WEBHOOK_URL: ${ALERTS_TEAMS_WEBHOOK_URL:-}
+      ALERTS_TEAMS_SEVERITIES: ${ALERTS_TEAMS_SEVERITIES:-critical|warning}
+      ALERTS_EMAIL_TO: ${ALERTS_EMAIL_TO:-}
+      ALERTS_EMAIL_FROM: ${ALERTS_EMAIL_FROM:-}
+      ALERTS_EMAIL_SMARTHOST: ${ALERTS_EMAIL_SMARTHOST:-}
+      ALERTS_EMAIL_REQUIRE_TLS: ${ALERTS_EMAIL_REQUIRE_TLS:-true}
+      ALERTS_EMAIL_USERNAME: ${ALERTS_EMAIL_USERNAME:-}
+      ALERTS_EMAIL_PASSWORD: ${ALERTS_EMAIL_PASSWORD:-}
+      ALERTS_EMAIL_SEVERITIES: ${ALERTS_EMAIL_SEVERITIES:-critical}
+      ALERTS_WEBHOOK_URL: ${ALERTS_WEBHOOK_URL:-}
+      ALERTS_WEBHOOK_SEVERITIES: ${ALERTS_WEBHOOK_SEVERITIES:-critical|warning}
+      ALERTS_HEARTBEAT_URL: ${ALERTS_HEARTBEAT_URL:-}
     volumes:
       - ../config/alertmanager:/etc/alertmanager:ro
       - alertmanager_data:/alertmanager
